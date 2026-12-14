@@ -10,7 +10,7 @@
       'meta.desc': 'Arma un cuerpo sano con 4 órganos antes que tus rivales. Juega en tu móvil, contra bots o con amigos online.',
 
       /* pantalla de inicio */
-      'setup.tag': 'Construye un cuerpo sano con 4 órganos de colores distintos antes que tus rivales. Infecta con patógenos, defiéndete con anticuerpos.',
+      'setup.tag': 'Reúne 4 órganos sanos de distintos colores antes que tus rivales.',
       'rules.title': 'Cómo se juega',
       'rules.1': 'Coloca <b>órganos</b> de 4 colores distintos frente a ti.',
       'rules.2': 'Lanza <b>patógenos</b> a un órgano rival del mismo color para infectarlo; un segundo patógeno lo destruye.',
@@ -257,7 +257,7 @@
       'you': 'You', 'player': 'Player',
       'meta.desc': 'Build a healthy body with 4 organs before your rivals. Play on your phone, against bots or online with friends.',
 
-      'setup.tag': 'Build a healthy body with 4 organs of different colors before your rivals. Infect them with pathogens, defend yourself with antibodies.',
+      'setup.tag': 'Collect 4 healthy organs of different colors before your rivals.',
       'rules.title': 'How to play',
       'rules.1': 'Place <b>organs</b> of 4 different colors in front of you.',
       'rules.2': 'Throw a <b>pathogen</b> at a rival organ of the same color to infect it; a second pathogen destroys it.',

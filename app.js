@@ -33,7 +33,43 @@
       '<path class="shl" d="M13.4 7.4c2 .7 3.2 2.4 3.3 4.6M12.6 16.6c2.1-.3 3.7-1.5 4.4-3.4"/>'+
       '<ellipse class="hl" cx="11.6" cy="6.1" rx="1.2" ry="2.1" transform="rotate(30 11.6 6.1)"/>'
   };
-  function organIcon(color){ return svgWrap(ORGAN_PATHS[color]); }
+  /* Personajes vectoriales. Los huecos conservan la silueta sin cara. */
+  function mascot(body){
+    return '<svg class="mascot" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#142342" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
+  }
+  function eye(x,y){
+    return '<g transform="translate('+x+' '+y+')" stroke="none"><g class="blink"><ellipse rx="5.6" ry="7.2" fill="white"/><ellipse rx="3.9" ry="5.4" fill="#142342"/><circle cx="-1" cy="-2" r="1.6" fill="white"/></g></g>';
+  }
+  function face(x,y,mood){
+    var eyes = eye(-10,0)+(mood==='wink' ? '<path d="M6 1q4-6 8 0"/>' : eye(10,0));
+    var mouth = '<path fill="#142342" d="M-5 5Q0 7 5 5Q0 17-5 5Z"/><path stroke="#ff98a7" stroke-width="2" d="M-1 9h2"/>';
+    if(mood==='ill') mouth='<path d="M-4 9Q0 3 4 9M-14-8l6-3M14-8l-6-3"/>';
+    if(mood==='smart') eyes+='<path d="M-3 0H3"/><g stroke-width="2.6"><circle cx="-10" r="7.6"/><circle cx="10" r="7.6"/></g>';
+    if(mood==='sly') mouth='<path d="M-15-6l10 4M15-6L5-2M-6 7Q0 12 7 5"/><path fill="white" stroke-width="1.5" d="M1 9l5-2-1 6z"/>';
+    return '<g transform="translate('+x+' '+y+')">'+eyes+mouth+'</g>';
+  }
+  var portrait = {
+    heart:'<path fill="currentColor" d="M32 57C25 54 4 39 4 23C4 7 22 3 32 16C42 3 60 7 60 23C60 39 39 54 32 57Z"/><path stroke="white" opacity=".7" stroke-width="4" d="M12 21q1-5 7-6"/>',
+    brain:'<path fill="currentColor" d="M32 9Q19 1 14 15Q3 18 7 30Q0 42 13 48Q16 60 32 54Q48 60 51 48Q64 42 57 30Q61 18 50 15Q45 1 32 9Z"/><path d="M32 9v9m0 36v-5M14 15q8-2 8 5m28-5q-8-2-8 5" opacity=".6"/><path stroke="white" opacity=".65" d="M24 12h2"/>',
+    lung:'<path stroke-width="7" d="M32 6v18l-9 10m9-10 9 10"/><path stroke="currentColor" d="M32 6v18l-9 10m9-10 9 10"/><path fill="currentColor" d="M27 21C24 5 4 23 4 47Q4 62 22 54Q29 51 29 44ZM37 21C40 5 60 23 60 47Q60 62 42 54Q35 51 35 44Z"/><path stroke="white" opacity=".7" d="M13 29l3-5m35 5-3-5"/>',
+    kidney:'<path stroke-width="6" d="M46 34q10 3 8 20"/><path stroke="currentColor" d="M46 34q10 3 8 20"/><path fill="currentColor" d="M50 12C30-6 3 15 7 41C10 64 39 62 40 45C40 36 57 43 57 26Q57 17 50 12Z"/><path stroke="white" opacity=".7" stroke-width="4" d="M20 17l6-4"/>'
+  };
+  function organIcon(color,status){
+    if(status==='empty') return svgWrap(ORGAN_PATHS[color]);
+    var sick = status==='infected';
+    var features = face(color==='kidney'?29:32,color==='brain'?33:29,sick?'ill':color==='brain'?'smart':color==='kidney'?'wink':'happy');
+    if(color==='lung') features=eye(18,36)+eye(46,36)+(sick?'<path d="M13 45q5-6 10 0M41 45q5-6 10 0"/>':'<path d="M13 43q5 7 10 0M41 43q5 7 10 0"/>');
+    return mascot(portrait[color]+features);
+  }
+  function trickster(){
+    var spikes='';
+    for(var i=0;i<8;i++) spikes+='<g transform="rotate('+i*45+' 32 32)"><path d="M32 12V6"/><circle cx="32" cy="5" r="3.5" fill="currentColor"/></g>';
+    return mascot(spikes+'<circle cx="32" cy="32" r="22" fill="currentColor"/><path stroke="white" opacity=".6" d="M20 20l5-3"/>'+face(32,32,'sly'));
+  }
+  function guardian(){
+    return mascot('<path fill="#ffc756" d="M15 25L3 54l29-7 29 7-12-29Z"/><path fill="currentColor" d="M32 5L55 13V32Q54 47 32 59Q10 47 9 32V13Z"/><path stroke="white" stroke-width="5" d="M32 12v10m-5-5h10"/><path fill="#142342" d="M12 25l20 4 20-4-3 11-17 4-17-4Z"/><path stroke="white" stroke-width="4" d="M20 31l6 2m18-2-6 2"/><path d="M27 44q5 5 10 0"/>');
+  }
+
   var VIRUS_INNER = '<circle cx="12" cy="12" r="5.6" fill="currentColor"/>' +
     ['19,12,22.3,12','16.9,16.9,19.3,19.3','12,19,12,22.3','7.1,16.9,4.7,19.3','5,12,1.7,12','7.1,7.1,4.7,4.7','12,5,12,1.7','16.9,7.1,19.3,4.7']
       .map(function(s){ var p=s.split(','); return '<line x1="'+p[0]+'" y1="'+p[1]+'" x2="'+p[2]+'" y2="'+p[3]+'" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="'+p[2]+'" cy="'+p[3]+'" r="1.3" fill="currentColor"/>'; }).join('');
@@ -776,8 +812,8 @@
   }
   function cardIconHTML(card){
     if(card.type==='organ') return organIcon(card.color==='wild'?'heart':card.color);
-    if(card.type==='virus') return virusIcon();
-    if(card.type==='medicine') return medicineIcon();
+    if(card.type==='virus') return trickster();
+    if(card.type==='medicine') return guardian();
     if(card.type==='treatment') return TREATMENT_ICONS[card.kind];
   }
   function cardHTML(card, opts){
@@ -832,7 +868,7 @@
     if(opts.targetable) cls.push('targetable');
     var ti = touchInfo(owner.id+':'+color); if(ti && ti.by!==MY_ID) cls.push('touched');
     var styleAttr = ' style="--slot-color:var(--c-'+color+')"';
-    var icon = organIcon(color);
+    var icon = organIcon(color,s ? s.status : 'empty');
     var badge = '';
     if(s && s.status==='infected') badge = '<div class="badge virus-badge">'+virusIcon()+'</div>';
     if(s && s.status==='immune') badge = '<div class="badge immune-badge">'+SHIELD_ICON+'</div>';
@@ -1340,21 +1376,40 @@
   }
   var rankTimer = null;
   function rankSoon(){ if(!RANK.on) return; clearTimeout(rankTimer); rankTimer = setTimeout(function(){ rankSync().catch(function(){}); }, 1500); }
-  /* sube tus marcas (nunca las baja) y el apodo */
+  var rankPending = null, rankLeaving = false;
+  window.addEventListener('online', rankSoon);
   function rankSync(){
-    if(!RANK.on) return Promise.resolve();
+    if(!RANK.on || rankLeaving) return Promise.resolve();
+    if(rankPending) return rankPending;
     if(nickBlocked(RANK.name)){ RANK = {on:false, name:''}; saveRank(); return Promise.resolve(); }
     var db = ensureFirebase(); if(!db) return Promise.reject(new Error(T('online.notConfigured')));
-    return ensureAuth().then(function(uid){
+    var profile = RANK;
+    rankPending = ensureAuth().then(function(uid){
       var ref = db.collection('ranking').doc(uid);
-      return ref.get().then(function(snap){
-        var old = snap.exists ? snap.data() : null, ot = old ? old.tower : 0, os = old ? old.streak : 0;
-        var tower = Math.max(ot, Math.min(99, ADV.towerRecord)), streak = Math.max(os, Math.min(999, DAILY.best));
-        if(old){ tower = Math.min(tower, ot+3); streak = Math.min(streak, os+3); }   /* las reglas limitan cuánto sube cada vez */
-        if(old && old.name===RANK.name && tower===ot && streak===os) return;
-        return ref.set({name:RANK.name, tower:tower, streak:streak, updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-      });
-    });
+      // Cada transacción vuelve a leer el récord por si cambió desde otro dispositivo.
+      function step(remaining){
+        if(rankLeaving || profile!==RANK) return;
+        return db.runTransaction(function(tx){
+          return tx.get(ref).then(function(snap){
+            if(rankLeaving || profile!==RANK) return;
+            var old = snap.exists ? snap.data() : null;
+            var tower = Math.max(old ? old.tower : 0, Math.min(99, ADV.towerRecord));
+            var streak = Math.max(old ? old.streak : 0, Math.min(999, DAILY.best));
+            if(old && old.name===profile.name && tower===old.tower && streak===old.streak) return;
+            var nextTower = old ? Math.min(tower, old.tower+3) : tower;
+            var nextStreak = old ? Math.min(streak, old.streak+3) : streak;
+            tx.set(ref, {name:profile.name, tower:nextTower, streak:nextStreak, updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+            return nextTower<tower || nextStreak<streak;
+          });
+        }).then(function(more){
+          if(!more || rankLeaving || profile!==RANK) return;
+          if(remaining>1) return step(remaining-1);
+          rankSoon(); // Las diferencias grandes siguen en segundo plano.
+        });
+      }
+      return step(4);
+    }).finally(function(){ rankPending = null; });
+    return rankPending;
   }
   /* Denuncias: se guardan en reports/{tuUid_suUid} (las reglas solo dejan crearlas; se revisan en la consola de Firebase)
      y el apodo denunciado deja de verse en este dispositivo. */
@@ -1423,9 +1478,12 @@
     var leave = document.getElementById('rankLeave');
     if(leave) leave.addEventListener('click', function(){
       if(!window.confirm(T('rank.leaveConfirm'))) return;
-      ensureAuth().then(function(uid){ return db.collection('ranking').doc(uid).delete(); }).then(function(){
-        RANK = {on:false, name:''}; saveRank(); openRanking(tab);
-      }).catch(function(e){ toast(T('online.syncFail', {m:e.message})); });
+      if(rankLeaving || !db) return;
+      rankLeaving = true;
+      clearTimeout(rankTimer);
+      Promise.resolve(rankPending).catch(function(){}).then(ensureAuth).then(function(uid){ return db.collection('ranking').doc(uid).delete(); }).then(function(){
+        rankLeaving = false; RANK = {on:false, name:''}; saveRank(); openRanking(tab);
+      }).catch(function(e){ rankLeaving = false; toast(T('online.syncFail', {m:e.message})); });
     });
   }
 
@@ -2131,7 +2189,7 @@
   var FAN_ROT = [-13,-4.5,4.5,13], FAN_DY = [9,0,0,9];
   document.getElementById('setupGlyphs').innerHTML = COLORS.map(function(c,i){
     return '<div class="fcard" style="--gc:var(--c-'+c+');--rot:'+FAN_ROT[i]+'deg;--dy:'+FAN_DY[i]+'px;--i:'+i+'">'+organIcon(c)+'</div>';
-  }).join('') + '<div class="fvirus">'+virusIcon()+'</div>';
+  }).join('') + '<div class="fvirus">'+trickster()+'</div>';
   document.getElementById('brandIcon').innerHTML = virusIcon();
 
   /* idioma: textos estáticos del HTML y botón ES/EN */

@@ -1,10 +1,13 @@
-var CACHE = 'anticuerpos-v31';
+var CACHE = 'anticuerpos-v35';
 var ASSETS = [
   './',
   './index.html',
   './styles.css',
   './i18n.js',
   './app.js',
+  './vendor/firebase-app-compat.js',
+  './vendor/firebase-auth-compat.js',
+  './vendor/firebase-firestore-compat.js',
   './firebase-config.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -31,7 +34,7 @@ self.addEventListener('install', function(e){
 self.addEventListener('activate', function(e){
   e.waitUntil(
     caches.keys().then(function(keys){
-      return Promise.all(keys.filter(function(k){ return k!==CACHE; }).map(function(k){ return caches.delete(k); }));
+      return Promise.all(keys.filter(function(k){ return k.startsWith('anticuerpos-v') && k!==CACHE; }).map(function(k){ return caches.delete(k); }));
     }).then(function(){ return self.clients.claim(); })
   );
 });
@@ -41,6 +44,12 @@ self.addEventListener('fetch', function(e){
   var url = new URL(e.request.url);
   if(url.origin !== location.origin) return; // never intercept Firebase/network calls
 
+  if(url.pathname.startsWith(new URL('vendor/', self.registration.scope).pathname)){
+    e.respondWith(caches.open(CACHE).then(function(c){
+      return c.match(e.request).then(function(hit){ return hit || fetch(e.request); });
+    }));
+    return;
+  }
   e.respondWith(
     fresh(e.request.url).then(function(resp){
       if(resp && resp.status===200){

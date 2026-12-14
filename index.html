@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Anticuerpos</title>
 <meta name="description" content="Arma un cuerpo sano con 4 órganos antes que tus rivales. Juega en tu móvil, contra bots o con amigos online.">
-<meta name="theme-color" content="#0E8574">
+<meta name="theme-color" content="#102641">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -23,9 +23,18 @@
   <section class="screen setup" id="screenSetup">
     <button class="sound-toggle" id="btnSound" aria-pressed="true" data-i18n-aria="sound.aria" aria-label="Sonido y vibración"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" fill="currentColor"/><path class="waves" d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="slash" d="M15.5 9.5l5 5M20.5 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     <button class="lang-toggle" id="btnLang" data-i18n-aria="lang.switch" aria-label="Cambiar idioma">EN</button>
-    <div class="glyphs" id="setupGlyphs"></div>
+    <header class="cover">
+      <svg class="pulse-art" viewBox="0 0 400 126" fill="none" aria-hidden="true">
+        <g stroke="#75ffe3" stroke-width="1.7" stroke-linejoin="round"><path d="M0 81h32l6-9 7 21 9-44 8 32h276l8-21 7 35 8-24 7 10h32" opacity=".65"/>
+        <ellipse cx="200" cy="68" rx="131" ry="38" transform="rotate(-12 200 68)" opacity=".28"/></g>
+        <path stroke="#ffe699" stroke-width="3" stroke-linecap="round" d="M89 25v12m-6-6h12m216 60v10m-5-5h10"/>
+        <g fill="#85ffdd"><circle cx="76" cy="104" r="3"/><circle cx="302" cy="26" r="3"/><circle cx="327" cy="53" r="2"/></g>
+      </svg>
+    <div aria-hidden="true" class="glyphs" id="setupGlyphs"></div>
     <h1>Anticuerpos</h1>
     <p class="tag" data-i18n="setup.tag">Construye un cuerpo sano con 4 órganos de colores distintos antes que tus rivales. Infecta con patógenos, defiéndete con anticuerpos.</p>
+
+    </header>
 
     <details class="rules-card">
       <summary data-i18n="rules.title">Cómo se juega</summary>
@@ -61,8 +70,10 @@
         <button data-d="hard"><span data-i18n="diff.hard">Difícil</span><small data-i18n="diff.hard.sub">Calcula</small></button>
       </div>
       <button class="btn-primary" id="btnStartLocal" style="width:100%;margin-top:16px;" data-i18n="btn.start">Empezar partida</button>
+      <div class="side-modes">
       <button class="btn-secondary btn-adventure" id="btnAdventure" data-i18n="btn.adventure" style="margin-top:10px;">Modo aventura</button>
       <button class="btn-secondary btn-daily" id="btnDaily" data-i18n="btn.daily" style="margin-top:10px;">Reto diario</button>
+      </div>
       <button class="btn-secondary btn-tutorial" id="btnTutorial" data-i18n="btn.tutorial" style="margin-top:10px;">Aprender a jugar (1 min)</button>
     </div>
 
@@ -150,9 +161,9 @@
 <div id="turnBanner" class="turn-banner" hidden role="status"></div>
 <div id="edgeGlow" aria-hidden="true"></div>
 
-<script src="https://www.gstatic.com/firebasejs/12.18.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/12.18.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore-compat.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
