@@ -1630,6 +1630,55 @@
     if(prior) prior.remove();
     game.prepend(sceneLayer(mat));
   }
+  /* Una onda por jugada. Se dibuja bajo el tablero, sobre el paisaje. */
+  var sceneMotions = {
+    classic:['.sc-cell,.sc-vapor','M-8 0H-3L0-6L3 5L5 0H9'],
+    lagoon:['.sc-fish,.sc-bubble','M-8 1Q-4-5 0 1T8 1M-6 5Q-3 1 0 5T6 5'],
+    iris:['.sc-butterfly,.sc-petal','M0 5Q-10-2-3-7Q5-3 0 5ZM0 5Q0-4 8-3Q9 4 0 5Z'],
+    sunset:['.sc-gull,.sc-glint,.sc-boat','M-8 3H8M-5 0A5 5 0 0 1 5 0M-3 6H3'],
+    forest:['.sc-fly,.sc-leaf','M-6 5Q-9-5 7-7Q8 7-6 5L2-2'],
+    cosmos:['.sc-star,.sc-satellite','M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z']
+  };
+  var sceneColors={place:'#86edff',infect:'#d859fa',cure:'#21efbd',shield:'#5bb7ff',immune:'#ffdc60',destroy:'#ff705b'};
+  function reactToPlay(game,ch,rect){
+    var layer=game.querySelector('.ambient'), motion=sceneMotions[game.dataset.mat];
+    if(!layer || !motion || game.hidden || document.hidden || document.documentElement.hasAttribute('data-rm') ||
+       window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.Element.prototype.animate) return;
+    var bounds=layer.getBoundingClientRect();
+    if(!bounds.width || !bounds.height) return;
+    var x=rect.left+rect.width/2-bounds.left, y=rect.top+rect.height/2-bounds.top;
+    var kind=ch.type==='shield' && ch.to==='immune'?'immune':ch.type;
+    var bad=kind==='infect'||kind==='destroy', guarded=kind==='shield'||kind==='immune';
+    var color=sceneColors[kind], radius=Math.min(210,bounds.width*.4);
+    var old=layer.querySelector('.reaction');
+    if(old) old.remove();
+    var fx=document.createElement('div');
+    fx.className='reaction rx-'+kind;
+    fx.style.cssText='left:'+x+'px;top:'+y+'px;--glow:'+color;
+    var shield='<path d="M0-40L32-29V-6Q32 21 0 40Q-32 21-32-6V-29Z" fill="currentColor" fill-opacity=".29" stroke="white" stroke-width="2"/><path d="M-14-2L-3 10L16-12" stroke="white" stroke-width="6" fill="none"/>';
+    var shape=guarded?shield:'<circle r="38" fill="none" stroke="currentColor" stroke-width="2"/><circle r="35" fill="none" stroke="white" stroke-opacity=".65"/>';
+    fx.innerHTML='<div class="rx-aura"></div><svg class="rx-wave" viewBox="-45 -45 90 90">'+shape+'</svg>';
+    for(var i=0;i<12;i++){
+      var a=i*Math.PI/6, distance=radius*(i%2 ? .78 : 1);
+      var piece=document.createElement('b');
+      piece.style.cssText='--tx:'+Math.round(Math.cos(a)*distance)+'px;--ty:'+Math.round(Math.sin(a)*distance)+'px;--lag:'+(i%3)*65+'ms';
+      if(i%2===0) piece.innerHTML='<svg viewBox="-10 -10 20 20"><path d="'+motion[1]+'" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      else piece.className='rx-spark';
+      fx.appendChild(piece);
+    }
+    layer.appendChild(fx);
+    setTimeout(function(){fx.remove();},1550);
+    // Desplazamiento independiente de la animación continua de cada elemento.
+    var offsets={classic:[14,-32],lagoon:[-50,-14],iris:[22,-38],sunset:[27,-12],forest:[12,-33],cosmos:[21,-18]};
+    var v=offsets[game.dataset.mat];
+    var nodes=layer.querySelectorAll(motion[0]);
+    for(var n=0;n<nodes.length && n<12;n++){
+      var dx=bad?(n%2?34:-34):v[0], dy=bad?17:v[1];
+      nodes[n].animate([{translate:'0px 0px'},{translate:dx+'px '+dy+'px',offset:.32},{translate:'0px 0px'}],
+        {duration:1050,delay:(n%4)*40,easing:'ease-in-out'});
+    }
+  }
+  /* Fin de las reacciones */
   var prevSlots = null, prevCounts = null, lastTurnSound = null, powerToastShown = false;
   var reduceMotion = false;
   applyA11y();
@@ -1778,6 +1827,16 @@
         from = {left:orc.left+orc.width/2-52, top:orc.top+orc.height/2-70, width:104, height:146};
         html = cardHTML(synth, {});
       }
+    }
+    if(top){
+      var playSession=sceneSession;
+      var game=document.getElementById('screenGame'), layer=game.querySelector('.ambient');
+      setTimeout(function(){
+        if(!state || reduceMotion || !layer || !layer.isConnected || game.hidden ||
+           sceneSession!==playSession) return;
+        var target=slotEl(top.key);
+        if(target) reactToPlay(game,top,target.getBoundingClientRect());
+      },top.type==='destroy'?160:(html?560:220));
     }
     if(changes.length && changes.length<=6){
       var first = slotEl(changes[0].key);
@@ -2259,7 +2318,13 @@
   }
 
   /* ================= SCREEN SWITCHING ================= */
+  var sceneSession=0;
   function showScreen(name){
+    if(name!=='game'){
+      sceneSession++;
+      var oldReaction=document.querySelector('#screenGame .reaction');
+      if(oldReaction) oldReaction.remove();
+    }
     document.getElementById('screenSetup').hidden = name!=='setup';
     document.getElementById('screenLobby').hidden = name!=='lobby';
     document.getElementById('screenGame').hidden = name!=='game';
