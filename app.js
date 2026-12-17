@@ -2246,6 +2246,14 @@
   document.getElementById('brandIcon').innerHTML = virusIcon();
 
   /* idioma: textos estáticos del HTML y botón ES/EN */
+  // Adaptar la ilustración a la altura de la mano y al tamaño del texto.
+  if(window.ResizeObserver){
+    var handObserver = new ResizeObserver(function(entries){
+      var height = entries[0].target.offsetHeight;
+      if(height) document.getElementById('screenGame').style.setProperty('--hand-height',Math.max(0,height-20)+'px');
+    });
+    handObserver.observe(document.querySelector('.handbar'));
+  }
   applyStaticI18n();
   refreshProgress();
   document.getElementById('btnProgress').addEventListener('click',showRewards);

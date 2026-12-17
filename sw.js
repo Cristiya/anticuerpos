@@ -1,4 +1,4 @@
-var CACHE = 'anticuerpos-v36';
+var CACHE = 'anticuerpos-v37';
 var ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,12 @@ var ASSETS = [
   './vendor/firebase-firestore-compat.js',
   './firebase-config.js',
   './manifest.webmanifest',
+  './icons/scenes/classic.svg',
+  './icons/scenes/cosmos.svg',
+  './icons/scenes/forest.svg',
+  './icons/scenes/iris.svg',
+  './icons/scenes/lagoon.svg',
+  './icons/scenes/sunset.svg',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
