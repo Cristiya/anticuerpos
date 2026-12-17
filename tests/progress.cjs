@@ -1,0 +1,16 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('app.js','utf8');
+const ctx={localStorage:{getItem:()=>JSON.stringify({games:3,wins:1})}};
+vm.runInNewContext(src.slice(src.indexOf('var STAT_DEFAULT'),src.indexOf('  function statCount(')),ctx);
+assert.equal(ctx.STATS.xp,90);
+assert.equal(ctx.awardMatch('room1',false),true);
+assert.equal(ctx.STATS.xp,110);
+assert.equal(ctx.playerLevel(110),2);
+assert.equal(ctx.awardMatch('room1',false),false);
+assert.equal(ctx.STATS.xp,110);
+ctx.awardMatch('room2',true);
+assert.equal(ctx.STATS.xp,160);
+ctx.localStorage.getItem=()=>JSON.stringify(ctx.STATS);
+assert.equal(ctx.loadStats().xp,160);
+assert.equal(ctx.playerLevel(500),6);
+console.log('XP OK');

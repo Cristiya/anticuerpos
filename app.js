@@ -977,15 +977,64 @@
   var CB_MARK = {heart:'♥', brain:'◆', lung:'▲', kidney:'●', wild:'★'};   /* símbolo por color para el modo daltónico */
 
   /* ================= Estadísticas y logros (solo en este dispositivo) ================= */
-  var STAT_DEFAULT = {games:0, wins:0, losses:0, streak:0, best:0, heals:0, destroys:0, infections:0, immunes:0, barriers:0, cards:0, hardWins:0, onlineWins:0, doctor:[0,0,0,0], doctorWins:[0,0,0,0], ach:{}};
+  var STAT_DEFAULT = {xp:-1, mat:'classic', rewarded:[], games:0, wins:0, losses:0, streak:0, best:0, heals:0, destroys:0, infections:0, immunes:0, barriers:0, cards:0, hardWins:0, onlineWins:0, doctor:[0,0,0,0], doctorWins:[0,0,0,0], ach:{}};
   function freshStats(){ return JSON.parse(JSON.stringify(STAT_DEFAULT)); }
   function loadStats(){
     var s = freshStats();
     try{ var o = JSON.parse(localStorage.getItem('anticuerpos_stats')||'{}'); for(var k in s){ if(o[k]!==undefined && typeof o[k]===typeof s[k]) s[k] = o[k]; } }catch(e){}
+    if(!Number.isSafeInteger(s.xp) || s.xp<0) s.xp=earnedXP(s.games,s.wins);
+    if(!Array.isArray(s.rewarded)) s.rewarded=[];
     return s;
   }
   var STATS = loadStats(), gameFlags = {hit:false};
   function saveStats(){ try{ localStorage.setItem('anticuerpos_stats', JSON.stringify(STATS)); }catch(e){} }
+  /* Experiencia local y tapetes. Se conservan al reiniciar las estadísticas. */
+  var mats = ['classic','lagoon','iris','sunset','forest','cosmos'];
+  function earnedXP(games,wins){ return 20*games+30*wins; }
+  function playerLevel(xp){ return 1+Math.floor(xp/100); }
+  function progressBar(){
+    var xp=STATS.xp, level=playerLevel(xp);
+    return '<span class="xp-medal">'+level+'</span><span class="xp-track"><span class="xp-caption"><b>'+T('xp.level',{n:level})+'</b><span>'+xp%100+' / 100 XP</span></span><progress max="100" value="'+xp%100+'"></progress></span>';
+  }
+  function refreshProgress(){
+    if(mats.indexOf(STATS.mat)<0 || mats.indexOf(STATS.mat)>=playerLevel(STATS.xp)) STATS.mat='classic';
+    document.getElementById('screenGame').dataset.mat=STATS.mat;
+    document.getElementById('btnProgress').innerHTML=progressBar()+'<span class="xp-link">'+T('xp.prizes')+' ›</span>';
+  }
+  function showRewards(){
+    var root=document.getElementById('overlayRoot'), level=playerLevel(STATS.xp);
+    var tiles=mats.map(function(id,i){
+      var locked=i>=level, active=id===STATS.mat;
+      return '<button class="mat-choice" data-mat="'+id+'" aria-pressed="'+active+'" '+(locked?'disabled':'')+'><span class="mat-art">'+(locked?ICON_LOCK:active?ICON_CHECK:'')+'</span><b>'+T('mat.'+id)+'</b><small>'+T(locked?'xp.level':active?'xp.active':'xp.use',{n:i+1})+'</small></button>';
+    }).join('');
+    root.innerHTML='<div class="overlay" id="rewardOverlay"><div class="modal rewards" role="dialog" aria-modal="true" aria-labelledby="xpTitle"><h3 id="xpTitle">'+T('xp.prizes')+'</h3><div class="xp-row">'+progressBar()+'</div><p>'+T('xp.rules')+'</p><div class="mat-grid">'+tiles+'</div><p>'+T(level<mats.length?'xp.next':'xp.all',{n:100-STATS.xp%100,mat:level<mats.length?T('mat.'+mats[level]):''})+'</p><button id="xpClose">'+T('help.close')+'</button></div></div>';
+    var overlay=document.getElementById('rewardOverlay');
+    function close(){root.innerHTML='';document.getElementById('btnProgress').focus();}
+    overlay.onclick=function(e){
+      if(e.target===overlay || e.target.id==='xpClose') return close();
+      var btn=e.target.closest('.mat-choice');
+      if(!btn || btn.disabled || btn.dataset.mat===STATS.mat) return;
+      STATS.mat=btn.dataset.mat; saveStats(); refreshProgress(); Sfx.play('tap');
+      var scroll=overlay.querySelector('.modal').scrollTop;
+      showRewards();
+      root.querySelector('.modal').scrollTop=scroll;
+      root.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    };
+    overlay.onkeydown=function(e){if(e.key==='Escape') close();};
+    document.getElementById('xpClose').focus({preventScroll:true});
+  }
+  function awardMatch(key,won){
+    if(key && STATS.rewarded.indexOf(key)!==-1) return false;
+    if(key) STATS.rewarded=STATS.rewarded.concat(key).slice(-64);
+    STATS.xp+=earnedXP(1,won?1:0);
+    return true;
+  }
+  function rewardSummary(before){
+    if(before===STATS.xp) return '';
+    var level=playerLevel(STATS.xp), up=level>playerLevel(before);
+    return '<div class="xp-result"><strong>+'+(STATS.xp-before)+' XP</strong> · '+T(up?'xp.up':'xp.level',{n:level})+
+      (up && level<=mats.length?'<br>'+T('xp.unlocked',{mat:T('mat.'+mats[level-1])}):'')+'</div>';
+  }
   function statCount(key, actor){ if(actor && actor.id===MY_ID && !TUTORIAL){ STATS[key]++; saveStats(); } }
   var ACHIEVEMENTS = [
     {id:'first_win', ok:function(s){ return s.wins>=1; }},
@@ -1015,6 +1064,9 @@
   function recordGame(winner){
     if(TUTORIAL || !me()) return [];
     var won = winner.id===MY_ID, humans = state.players.filter(function(p){ return !p.isBot; }).length, pw = powerOf(me());
+    var key=GAME_MODE==='online' ? onlineRoomCode+':'+(state.matchId || [state.turnCount,state.winnerId,JSON.stringify(state.log[0])].join(':')) : null;
+    if(!awardMatch(key, won)) return [];
+    refreshProgress();
     STATS.games++; STATS.doctor[pw]++;
     if(won){
       STATS.wins++; STATS.streak++; STATS.best = Math.max(STATS.best, STATS.streak); STATS.doctorWins[pw]++;
@@ -1047,7 +1099,7 @@
     document.getElementById('statsClose').addEventListener('click', function(){ root.innerHTML = ''; });
     document.getElementById('statsReset').addEventListener('click', function(){
       if(!window.confirm(T('stats.resetConfirm'))) return;
-      STATS = freshStats(); saveStats(); showStats();
+      STATS = Object.assign(freshStats(),{xp:STATS.xp,mat:STATS.mat,rewarded:STATS.rewarded}); saveStats(); showStats();
     });
     document.getElementById('statsOverlay').addEventListener('click', function(e){ if(e.target.id==='statsOverlay') root.innerHTML = ''; });
   }
@@ -2118,6 +2170,7 @@
     var root = document.getElementById('overlayRoot');
     var iWon = winner.id===MY_ID;
     Sfx.play(iWon ? 'win' : 'lose');
+    var previousXP=STATS.xp;
     var fresh = recordGame(winner);   /* estadísticas y logros de esta partida */
     var advBlock = (state.adv && advRun) ? (advRun.mode==='daily' ? dailyEndBlock(iWon) : advEndBlock(iWon)) : null;   /* aventura: progreso, mejoras y vidas */
     var achHTML = fresh.length ? '<div class="ach-new">'+fresh.map(function(id){ return '<span>★ '+T('ach.'+id+'.name')+'</span>'; }).join('')+'</div>' : '';
@@ -2137,7 +2190,7 @@
     root.innerHTML = '<div class="overlay"><div class="confetti-rain" aria-hidden="true">'+rain+'</div><div class="modal win-modal'+(iWon?' won':'')+'">'+
       '<div class="win-body" aria-hidden="true">'+body+'</div>'+
       '<h2>'+(iWon ? T('win.me') : escapeHtml(T('win.other',{n:winner.name}))) +'</h2>'+
-      '<p>'+msg+'</p>'+achHTML+
+      '<p>'+msg+'</p>'+rewardSummary(previousXP)+achHTML+
       (advBlock ? advBlock.html :
       GAME_MODE==='online'
         ? (isOnlineHost ? '<button id="rematch">'+T('win.rematch')+'</button>' : '<p class="rematch-wait">'+T('win.waitRematch')+'</p>')+
@@ -2194,10 +2247,12 @@
 
   /* idioma: textos estáticos del HTML y botón ES/EN */
   applyStaticI18n();
+  refreshProgress();
+  document.getElementById('btnProgress').addEventListener('click',showRewards);
   refreshSoundUI();
   document.getElementById('btnSound').addEventListener('click', function(){ Sfx.set(!Sfx.isOn()); });
   document.getElementById('btnLang').addEventListener('click', function(){
-    setLang(getLang()==='es' ? 'en' : 'es');
+    setLang(getLang()==='es' ? 'en' : 'es'); refreshProgress();
     MY_NAME = T('you');
   });
 
@@ -2542,7 +2597,7 @@
         while(hands[p.id].length<HAND_SIZE){ if(deck.length===0) break; hands[p.id].push(deck.pop()); }
         handCounts[p.id] = hands[p.id].length;
       });
-      var gs = { players:players, deck:deck, discard:[], turn:Math.floor(Math.random()*players.length), turnCount:0, log:[{k:'start', p:{}}], over:false, winnerId:null, handCounts:handCounts, gloveFor:[], difficulty:difficulty };
+      var gs = { matchId:Date.now(), players:players, deck:deck, discard:[], turn:Math.floor(Math.random()*players.length), turnCount:0, log:[{k:'start', p:{}}], over:false, winnerId:null, handCounts:handCounts, gloveFor:[], difficulty:difficulty };
       /* las manos van a documentos privados (hands/{uid}); en la sala solo queda cuántas cartas tiene cada uno */
       var batch = fbDb.batch();
       batch.update(onlineRoomRef, {status:'playing', gameState: gs});
