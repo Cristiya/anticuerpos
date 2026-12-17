@@ -998,7 +998,7 @@
   }
   function refreshProgress(){
     if(mats.indexOf(STATS.mat)<0 || mats.indexOf(STATS.mat)>=playerLevel(STATS.xp)) STATS.mat='classic';
-    document.getElementById('screenGame').dataset.mat=STATS.mat;
+    updateScene(document.getElementById('screenGame'),STATS.mat);
     document.getElementById('btnProgress').innerHTML=progressBar()+'<span class="xp-link">'+T('xp.prizes')+' ›</span>';
   }
   function showRewards(){
@@ -1575,18 +1575,61 @@
     COLORS.forEach(function(c){ var o = p.board[c]; if(o){ if(o.status==='infected') inf++; else ok++; } });
     return ok>=3 ? 'happy' : (inf>=2 ? 'scared' : 'neutral');
   }
-  /* partículas suaves de fondo en la mesa */
-  (function(){
-    var g = document.getElementById('screenGame'), amb = document.createElement('div');
-    amb.className = 'ambient'; amb.setAttribute('aria-hidden', 'true');
-    for(var i=0;i<9;i++){
-      var e = document.createElement('i'), sz = 14+Math.random()*34;
-      e.style.cssText = 'width:'+sz.toFixed(0)+'px;height:'+sz.toFixed(0)+'px;left:'+Math.round(Math.random()*100)+'%;top:'+Math.round(Math.random()*100)+'%;--d:'+(14+Math.random()*14).toFixed(1)+'s;--dl:'+(-Math.random()*14).toFixed(1)+'s';
-      amb.appendChild(e);
+  /* Escenarios animados. Solo se crea la capa del escenario elegido. */
+  function sceneLayer(mat){
+    var layer=document.createElement('div');
+    layer.className='ambient';
+    layer.setAttribute('aria-hidden','true');
+    var seed=316;
+    function random(n){seed=seed*16807%2147483647;return Math.floor(seed/2147483647*n);}
+    function add(kind,x,y,size,period,phase,art){
+      var el=document.createElement('span');
+      el.className='sc-'+kind;
+      el.style.cssText='left:'+x+'%;top:'+y+'%;width:'+size+'px;--period:'+period+'s;--phase:-'+phase+'s';
+      if(art) el.innerHTML=art;
+      layer.appendChild(el);
     }
-    g.insertBefore(amb, g.firstChild);
-  })();
-
+    function svg(body){return '<svg viewBox="0 0 100 60" fill="none">'+body+'</svg>';}
+    function bubbles(x,y,n,kind){
+      for(var i=0;i<n;i++) add(kind,x+random(7)-3,y,4+random(9),4+random(5),i*2.7+random(3));
+    }
+    var i;
+    if(mat==='classic'){
+      add('pulse',0,0,0,5,1,'<svg viewBox="0 0 400 500" preserveAspectRatio="none"><path stroke="#008889" stroke-width="4" stroke-linecap="round" fill="none" pathLength="100" stroke-dasharray="14 86" d="M0 275H58L68 258 83 306 99 230 114 275H400"/></svg>');
+      for(i=0;i<5;i++) bubbles(8+i*22,69,3,'vapor');
+      for(i=0;i<3;i++) add('cell',4+i*39,19+i*16,31+random(20),9+i,3*i);
+    }else if(mat==='lagoon'){
+      add('light',0,0,0,10,3);
+      for(i=0;i<4;i++) bubbles(5+i*28,95,5,'bubble');
+      for(i=0;i<6;i++) add('fish',108,44+(i%3)*6+(i>2?19:0),32+random(19),i<3?17:24,i<3?5+i*1.6:16+(i-3)*2,
+        svg('<path class="fin" d="M67 30Q83 14 98 11L93 30L98 48Q80 44 67 30" fill="#ffb24c"/><path d="M3 30Q34-7 77 30Q32 69 3 30" fill="'+(i%2?'#ff855e':'#ffce61')+'" stroke="#b85145" stroke-width="2"/><path d="M31 14Q23 30 31 46M54 16Q46 30 54 44" stroke="#fff9df" stroke-width="6"/><circle cx="17" cy="27" r="4" fill="#123255"/>'));
+    }else if(mat==='iris'){
+      for(i=0;i<14;i++) add('petal',106,8+random(66),6+random(7),12+random(10),random(21));
+      for(i=0;i<4;i++) add('butterfly',8+i*24,42+random(30),24+random(14),8+i,2*i,
+        svg('<g class="wings" fill="'+(i%2?'#fff5b0':'#ffb4e1')+'" stroke="#7b467e" stroke-width="3"><path d="M50 32C-3-31-7 39 22 35C6 54 43 70 50 32ZM50 32C103-31 107 39 78 35C94 54 57 70 50 32Z"/></g><path d="M50 43V26L44 19M50 26L56 19" stroke="#512451" stroke-width="4" stroke-linecap="round"/>'));
+    }else if(mat==='sunset'){
+      for(i=0;i<5;i++) add('gull',-15,18+i*5,25+random(17),28,5+i*1.75,svg('<path class="gull-wing" d="M4 13Q36 12 50 42Q66 12 96 13" stroke="#572e54" stroke-width="6" stroke-linecap="round"/>'));
+      for(i=0;i<17;i++) add('glint',9+random(28),56+random(18),10+random(34),2+random(5),random(8));
+      add('boat',-24,54,60,44,22,svg('<path fill="#522f56" d="M8 48H93L76 59H27ZM50 1V46H47Z"/><path fill="#fff2c5" d="M44 4L15 44H44ZM54 13V44H80Z"/>'));
+    }else if(mat==='forest'){
+      for(i=0;i<19;i++) add('fly',random(98),36+random(53),3+random(5),5+random(8),random(10));
+      for(i=0;i<8;i++) add('leaf',random(109),-5,10+random(8),14+random(10),random(22));
+      add('light',0,0,0,15,4);
+    }else if(mat==='cosmos'){
+      add('aurora',0,0,0,17,7);
+      for(i=0;i<17;i++) add('star',random(99),6+random(83),5+random(9),3+random(5),random(7));
+      for(i=0;i<3;i++) add('meteor',110,4+i*17,95,18,3+i*6);
+      add('satellite',-20,55,52,32,12,svg('<g transform="rotate(-16 50 30)"><path fill="#4975c9" stroke="#caf5ff" stroke-width="2" d="M2 19H36V42H2ZM64 19H98V42H64Z"/><path stroke="#caf5ff" d="M13 19V42M24 19V42M75 19V42M86 19V42M2 30H98"/><rect x="36" y="12" width="28" height="36" rx="6" fill="#ffd47f"/><circle cx="50" cy="29" r="9" fill="#102b55" stroke="white" stroke-width="3"/></g>'));
+    }
+    return layer;
+  }
+  function updateScene(game,mat){
+    if(game.dataset.mat===mat && game.querySelector('.ambient')) return;
+    game.dataset.mat=mat;
+    var prior=game.querySelector('.ambient');
+    if(prior) prior.remove();
+    game.prepend(sceneLayer(mat));
+  }
   var prevSlots = null, prevCounts = null, lastTurnSound = null, powerToastShown = false;
   var reduceMotion = false;
   applyA11y();

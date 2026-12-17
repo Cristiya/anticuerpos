@@ -426,8 +426,6 @@ button:focus-visible,.text-input:focus-visible{outline:2.5px solid var(--accent)
 @keyframes avatar-shiver{0%,100%{transform:translateX(0);}25%{transform:translateX(-1.5px);}75%{transform:translateX(1.5px);}}
 .game{isolation:isolate;}
 .ambient{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;}
-.ambient i{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 5%, transparent) 70%);animation:drift var(--d) ease-in-out infinite;animation-delay:var(--dl);}
-@keyframes drift{0%,100%{transform:translate(0,0) scale(1);}33%{transform:translate(18px,-26px) scale(1.12);}66%{transform:translate(-14px,-10px) scale(.94);}}
 
 /* ---------- Entrada de pantallas y de la pantalla de inicio ---------- */
 .screen.enter{animation:screen-in .35s ease-out backwards;}
@@ -754,7 +752,6 @@ html[data-rm] .zoom-layer,html[data-rm] .zoom-box{animation:none!important;}
 .mat-choice .mat-art{background:var(--scene) center 37% /100% 180% no-repeat}
 .game[data-mat]{background:var(--surface-2)}
 .game[data-mat]::before{content:"";position:absolute;inset:0 0 220px;z-index:-2;pointer-events:none;background:var(--scene) center/100% 100% no-repeat}
-.game[data-mat] .ambient{opacity:.42}
 .game[data-mat] :is(.log,.discardpile,.myslots .slot:not(.filled)){background:color-mix(in srgb,var(--surface) 95%,transparent);box-shadow:0 3px 8px #13254621}
 .game .myboard .rowlabel{align-self:flex-start;border-radius:12px;padding:3px 9px;background:var(--surface);color:var(--ink);font-weight:800}
 .game .drawpile{background:repeating-linear-gradient(45deg,#ffffff0c 0 2px,transparent 2px 6px),linear-gradient(145deg,#25628b,#112a50);color:#affbed;border:2px solid white;box-shadow:inset 0 0 0 2px #387da0,0 2px #133553,0 4px #b4e5e3,0 6px #143053}
@@ -810,3 +807,55 @@ html[data-cb] .card .cb-mark{top:5px;left:5px;right:auto;bottom:auto}
 .hand .card.selected:not(.marked){box-shadow:0 6px 12px #11264444}
 .game[data-mat]::before{bottom:var(--hand-height,220px)}
 @media(max-height:550px){.game[data-mat]::before{bottom:0}}
+
+/* Escenarios vivos */
+.game[data-mat] .ambient{container-type:size;bottom:var(--hand-height,220px);opacity:1;--across:135vw;--rise:76vh}
+@supports(width:1cqw){.ambient>span{--across:135cqw;--rise:102cqh}}
+@media(max-height:550px){.game[data-mat] .ambient{bottom:0}}
+.ambient>span{position:absolute;display:block;animation:var(--move) var(--period) linear var(--phase) infinite both}
+.ambient svg{display:block;width:100%;overflow:visible}
+.ambient .sc-pulse{width:100%!important;height:100%;animation:none}
+.sc-pulse svg{height:100%}
+.sc-pulse path{animation:trace-pulse var(--period) linear var(--phase) infinite}
+@keyframes trace-pulse{from{stroke-dashoffset:14}to{stroke-dashoffset:-86}}
+.sc-bubble,.sc-cell,.sc-vapor{aspect-ratio:1;border-radius:50%;border:1px solid #ffffffac;background:radial-gradient(circle at 30% 23%,white 0 9%,#ffffff13 15% 50%,#ffffff80);--move:bubble}
+.sc-vapor{--move:vapor}
+.sc-cell{--move:float-cell;background:radial-gradient(circle at 39% 40%,#fff7 5%,#1d9baf55 10% 24%,#ffffff24 26% 56%,#fff9);border:2px solid #fff8}
+@keyframes bubble{0%{opacity:0}15%,76%{opacity:.77}50%{transform:translate(12px,calc(-.48 * var(--rise)))}100%{opacity:0;transform:translate(-5px,calc(-1 * var(--rise)))}}
+@keyframes vapor{0%{opacity:0}28%{opacity:.87}65%{transform:translate(5px,-54px)}100%{opacity:0;transform:translate(-3px,-95px) scale(1.3)}}
+@keyframes float-cell{0%,100%{transform:translate(-11px,12px)}50%{transform:translate(19px,-14px) rotate(60deg)}}
+.sc-fish{--move:swim}
+.fin,.wings,.gull-wing{transform-box:fill-box;transform-origin:center}
+.fin{transform-origin:left;animation:tail .52s ease-in-out infinite alternate}
+@keyframes tail{to{transform:scaleX(.45)}}
+@keyframes swim{0%{transform:translate(0,0)}33%{transform:translate(calc(-.33 * var(--across)),-15px) rotate(6deg)}66%{transform:translate(calc(-.66 * var(--across)),12px) rotate(-6deg)}100%{transform:translate(calc(-1 * var(--across)),0)}}
+.ambient .sc-light,.ambient .sc-aurora{width:130%!important;height:100%;background:linear-gradient(115deg,transparent 11%,#fff5 16%,transparent 23% 29%,#fff3 31%,transparent 41%);--move:sunbeams}
+.ambient .sc-aurora{background:radial-gradient(ellipse 66% 25% at 45% 45%,transparent 40%,#30e9eb55 59%,#86ffac4a 68%,transparent 89%)}
+@keyframes sunbeams{0%,100%{opacity:.25;transform:translateX(-22%) skewX(8deg)}50%{opacity:.94;transform:translateX(12%) skewX(-5deg)}}
+.sc-butterfly{--move:flutter}
+.wings{animation:wingbeat .38s ease-in-out var(--phase) infinite alternate}
+@keyframes wingbeat{to{transform:scaleX(.29)}}
+@keyframes flutter{0%,100%{transform:translate(-18px,12px) rotate(15deg)}29%{transform:translate(21px,-31px) rotate(32deg)}59%{transform:translate(49px,-13px) rotate(-10deg)}80%{transform:translate(22px,6px) rotate(-34deg)}}
+.sc-petal,.sc-leaf{aspect-ratio:1.55;border-radius:90% 0 90% 0;background:linear-gradient(145deg,#fff1fc 49%,#e890d8 51%);--move:petals}
+.sc-leaf{background:linear-gradient(145deg,#faf48b 49%,#8cbe47 51%);--move:leaves}
+@keyframes petals{50%{transform:translate(calc(-.5 * var(--across)),40px) rotate(210deg)}100%{transform:translate(calc(-1 * var(--across)),60px) rotate(460deg)}}
+@keyframes leaves{0%,100%{opacity:0}19%,76%{opacity:.9}32%{transform:translate(-43px,calc(.32 * var(--rise))) rotate(105deg)}70%{transform:translate(11px,calc(.7 * var(--rise))) rotate(280deg)}100%{transform:translate(-40px,var(--rise)) rotate(470deg)}}
+.sc-gull,.sc-boat,.sc-satellite{--move:crossing}
+.gull-wing{animation:flap 1.15s ease-in-out var(--phase) infinite alternate}
+@keyframes flap{to{transform:scaleY(-.46)}}
+@keyframes crossing{to{transform:translateX(var(--across))}}
+.sc-boat svg{animation:bob 3s ease-in-out infinite alternate}
+@keyframes bob{from{transform:rotate(-4deg)}to{transform:translateY(3px) rotate(4deg)}}
+.sc-glint,.sc-star{height:3px;background:#fffbd5;border-radius:6px;--move:gleam}
+.sc-star{height:auto;aspect-ratio:1;clip-path:polygon(50% 0,60% 41%,100% 50%,60% 59%,50% 100%,40% 59%,0 50%,40% 41%)}
+@keyframes gleam{0%,65%,100%{opacity:0;transform:scale(.3)}33%{opacity:1;transform:scale(1.18)}}
+.sc-fly{aspect-ratio:1;background:#ffffcb;border-radius:50%;box-shadow:0 0 6px 3px #f8ff65,0 0 16px 5px #ffe75a8c;--move:firefly}
+@keyframes firefly{0%,100%{opacity:0}30%{opacity:.9;transform:translate(14px,-26px)}50%{opacity:.2;transform:translate(21px,-42px)}75%{opacity:1;transform:translate(-10px,-21px)}}
+.sc-meteor{height:2px;background:linear-gradient(90deg,white,transparent);--move:meteor}
+.sc-meteor::before{content:"";position:absolute;left:0;top:-2px;width:6px;height:6px;background:white;border-radius:50%;box-shadow:0 0 9px 3px #94efff}
+@keyframes meteor{0%{opacity:0;transform:rotate(-24deg)}2%{opacity:1}10%,100%{opacity:0;transform:translate(calc(-1 * var(--across)),calc(.45 * var(--across))) rotate(-24deg)}}
+.sc-satellite svg{animation:orbit 9s ease-in-out infinite alternate}
+@keyframes orbit{to{transform:translateY(-42px) rotate(28deg)}}
+@media(prefers-reduced-motion:reduce){.game .ambient{display:none!important}}
+@media(prefers-color-scheme:dark){.game[data-mat] .ambient{opacity:.72}}
+.ambient .sc-light,.ambient .sc-aurora{-webkit-mask-image:linear-gradient(90deg,transparent,#000 13% 87%,transparent);mask-image:linear-gradient(90deg,transparent,#000 13% 87%,transparent)}
