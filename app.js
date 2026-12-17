@@ -160,7 +160,7 @@
     var base = evalFor(p), acts = legalActions(p), worst = null, worstV = 1e9;
     p.hand.forEach(function(card){
       var best = -1e9;
-      acts.forEach(function(a){ if(a.card.id===card.id){ var v = simulate(p, a) - base; if(v>best) best = v; } });
+      acts.forEach(function(a){ if(a.card.id===card.id){ var v = simulate(p,a)-base + .68*preference(p,a); if(v>best) best = v; } });
       if(best<worstV-.001 || (Math.abs(best-worstV)<=.001 && Math.random()<.5)){ worstV = best; worst = card; }
     });
     if(worst){ p.hand.splice(p.hand.indexOf(worst), 1); state.discard.push(worst); }
@@ -477,7 +477,12 @@
     GAME_MODE = 'local'; MY_ID = 'human'; winShown = false; powerToastShown = false; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = [];
     botTimer = null;
     var players = [newPlayer('human',T('you'),false)];
-    for(var i=0;i<numBots;i++) players.push(newPlayer('bot'+i, botNames()[i], true));
+    var roster=shuffle([0,1,2,3]);
+    if(firstDoctor>=0) roster.unshift(roster.splice(roster.indexOf(firstDoctor),1)[0]);
+    for(var i=0;i<numBots;i++){
+      var id=roster[i], cpu=newPlayer('bot'+i,botNames()[id],true);
+      cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
+    }
     state = { players: players, deck: buildDeck(), discard: [], turn: Math.floor(Math.random()*players.length), turnCount:0, log: [], over: false, winnerId:null, difficulty: difficulty };
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
@@ -536,19 +541,11 @@
   }
 
   /* ================= BOT AI (shared local + online) ================= */
-  /* Niveles de dificultad (state.difficulty, o bot.level para probar mezclas):
-     fácil  = juega al azar y a veces se despista descartando;
-     normal = reglas fijas (la IA de siempre);
-     difícil = simula cada jugada posible y elige la que mejor deja el tablero, vigilando al rival que va primero. */
   function botParam(bot, k){ return (bot && bot.ai && bot.ai[k]!==undefined) ? bot.ai[k] : HARD[k]; }
   function levelOf(bot){ return bot.level || (state && state.difficulty) || 'normal'; }
   function decideBotAction(bot){
     var lvl = levelOf(bot);
-    if(lvl==='easy') return decideEasyBot(bot);
-    if(lvl==='hard') return decideHardBot(bot);
-    /* normal: las reglas de siempre, pero a veces se equivoca y juega algo al azar */
-    if(Math.random()<botParam(bot,'slip')){ var acts = legalActions(bot); if(acts.length) return pickRandom(acts); }
-    return decideNormalBot(bot);
+    return lvl==='hard' ? decideHardBot(bot) : decideNormalBot(bot,lvl==='easy');
   }
   function pickRandom(list){ return list[Math.floor(Math.random()*list.length)]; }
   function legalActions(bot){
@@ -566,12 +563,6 @@
     var n = Math.max(1, Math.min(max, bot.hand.length));
     var ids = bot.hand.map(function(c){ return c.id; }).sort(function(){ return Math.random()-.5; }).slice(0, n);
     return {type:'discard', cardIds:ids};
-  }
-  function decideEasyBot(bot){
-    var acts = legalActions(bot);
-    if(!acts.length || Math.random()<.3) return randomDiscard(bot, 2);
-    var organs = acts.filter(function(a){ return a.card.type==='organ'; });
-    return pickRandom(organs.length && Math.random()<.5 ? organs : acts);
   }
   /* pesos de la IA difícil */
   var HARD = {healthy:2, vacc:2.4, immune:3, infected:.6, barrier:.6, near:4, topW:1.1, otherW:.5, handW:.1, discardBase:.05, discardEach:.1, riskH:1, riskV:.8, slip:.2, look:1, grace:0, noise:4, cds:[2,3,2,0], p2infect:1, p1heal:1, bonusCard:{adrenalina:2.2, amputacion:1.6, anestesia:2.2}};
@@ -606,8 +597,9 @@
     return e + bot.hand.length*HARD.handW;
   }
   function simulate(bot, act){
-    var saved = state, value = -1e9;
+    var saved = state, flags=gameFlags, value = -1e9;
     try{
+      gameFlags = {hit:flags.hit};
       state = JSON.parse(JSON.stringify(saved));
       var b2 = state.players.find(function(p){ return p.id===bot.id; });
       b2.hand = JSON.parse(JSON.stringify(bot.hand));
@@ -615,7 +607,7 @@
       if(card.type==='treatment') playTreatment(b2, card, act.target||{}); else playCard(b2, card, act.target);
       value = evalFor(b2) + (card.type==='treatment' && HARD.bonusCard[card.kind] ? HARD.bonusCard[card.kind] : 0);
     }catch(e){ value = -1e9; }
-    finally{ state = saved; }
+    finally{ state = saved; gameFlags=flags; }
     return value;
   }
   function decideHardBot(bot){
@@ -628,7 +620,7 @@
     var useless = bot.hand.filter(function(c){ return !playable[c.id]; });
     var best = null, bestV = -1e9, ties = [];
     acts.forEach(function(a){
-      var v = simulate(bot, a) - base;
+      var v = simulate(bot,a)-base + .68*preference(bot,a);
       if(v>bestV+.001){ bestV = v; ties = [a]; }
       else if(Math.abs(v-bestV)<=.001){ ties.push(a); }
     });
@@ -639,92 +631,78 @@
     return best || randomDiscard(bot, 1);
   }
 
-  function decideNormalBot(bot){
-    var i, card, targets;
-    for(i=0;i<bot.hand.length;i++){
-      card = bot.hand[i];
-      if(card.type==='organ'){
-        targets = getValidTargets(bot, card);
-        if(targets.length) return {type:'play', card:card, target:targets[0]};
-      }
+  /* Las preferencias son independientes del nivel y solo usan información pública y la mano propia. */
+  var profiles = [
+    {attack:3.1, finish:1.6, protect:0, grow:0, trick:0, focus:.4},
+    {attack:0, finish:0, protect:2.6, grow:.3, trick:0, focus:.4},
+    {attack:0, finish:0, protect:0, grow:2.8, trick:.4, focus:.3},
+    {attack:.5, finish:0, protect:0, grow:0, trick:2.8, focus:2.6}
+  ];
+  function profileId(bot){
+    return Number.isInteger(bot.persona) && profiles[bot.persona] ? bot.persona :
+      Math.max(0,state.players.filter(function(p){return p.isBot;}).indexOf(bot))%4;
+  }
+  function readyCount(player){
+    return COLORS.filter(function(c){return player.board[c] && player.board[c].status!=='infected';}).length;
+  }
+  function preference(bot,act){
+    var p=profiles[profileId(bot)], c=act.card, t=act.target, slot=t.slot||t.color;
+    var target=state.players.find(function(o){return o.id===t.playerId;});
+    var focus=target && target!==bot && readyCount(target)>=3 ? p.focus : 0;
+    if(c.type==='organ' || c.kind==='regen'){
+      var matching=bot.hand.some(function(h){return h.type==='medicine' && h.color===slot;});
+      var catchUp=readyCount(bot)<2 && opponentsOf(bot).some(function(o){return readyCount(o)>=2;});
+      return p.grow+(matching ? .6:0)+(catchUp && p.attack>1 ? 2.5:0);
     }
-    for(i=0;i<bot.hand.length;i++){
-      card = bot.hand[i];
-      if(card.type==='treatment' && card.kind==='regen'){
-        var ro = getTreatmentOptions(bot, card);
-        if(ro.length) return {type:'play', card:card, target:ro[0].choice};
-      }
+    if(c.type==='medicine') return p.protect+(bot.board[slot].status==='infected' ? (p.attack>1?2.1:.5):0);
+    if(c.type==='virus') return p.attack+focus+(target.board[slot].status==='infected'?p.finish:0);
+    if(c.kind==='campana'||c.kind==='barrera') return p.protect;
+    if(c.kind==='epidemia') return p.trick+p.attack*.35;
+    return p.trick+focus;
+  }
+  function tacticalScore(bot,act){
+    var c=act.card,t=act.target,slot=t.slot||t.color;
+    var opponent=state.players.find(function(o){return o.id===t.playerId;});
+    var threat=opponent && opponent!==bot && readyCount(opponent)>=3;
+    if(c.type==='organ'||c.kind==='regen') return readyCount(bot)===3?100:3;
+    if(c.type==='medicine'){
+      var health=bot.board[slot].status;
+      if(health==='infected') return readyCount(bot)===3?100:3.5;
+      return health==='vaccinated'?2.4:1.7;
     }
-    for(i=0;i<bot.hand.length;i++){
-      card = bot.hand[i];
-      if(card.type==='medicine'){
-        targets = getValidTargets(bot, card).filter(function(t){ return bot.board[t.slot].status==='infected'; });
-        if(targets.length) return {type:'play', card:card, target:targets[0]};
-      }
+    if(c.type==='virus'){
+      var st=opponent.board[slot].status;
+      return (st==='healthy'?(threat?9:2.1):st==='infected'?1.5:.7)+boardStrength(opponent)*.16;
     }
-    var hasInfected = COLORS.some(function(c){ return bot.board[c] && bot.board[c].status==='infected'; });
-    if(!hasInfected){
-      for(i=0;i<bot.hand.length;i++){
-        card = bot.hand[i];
-        if(card.type==='medicine'){
-          targets = getValidTargets(bot, card).filter(function(t){ var st=bot.board[t.slot].status; return st==='healthy' || st==='vaccinated'; });
-          if(targets.length) return {type:'play', card:card, target:targets[0]};
-        }
-      }
+    if(c.kind==='epidemia'){
+      return epidemiaHits(slot).reduce(function(score,h){
+        var value=h.s.status==='healthy'?(readyCount(h.p)>=3?9:2.2):.7;
+        return score+(h.p===bot?-value*1.6:value);
+      },0);
     }
-    var noise = {}; opponentsOf(bot).forEach(function(o){ noise[o.id] = (Math.random()-.5)*2*botParam(bot,'noise'); });
-    var ranked = opponentsOf(bot).slice().sort(function(a,b){ return (boardStrength(b)+noise[b.id])-(boardStrength(a)+noise[a.id]); });
-    for(i=0;i<bot.hand.length;i++){
-      card = bot.hand[i];
-      if(card.type==='virus'){
-        var vt = getValidTargets(bot, card);
-        for(var r=0;r<ranked.length;r++){
-          var pick = vt.find(function(t){ return t.playerId===ranked[r].id; });
-          if(pick) return {type:'play', card:card, target:pick};
-        }
-      }
-    }
-    for(i=0;i<bot.hand.length;i++){
-      card = bot.hand[i];
-      if(card.type==='treatment'){
-        if(card.kind==='epidemia'){
-          var epi = getTreatmentOptions(bot, card).map(function(o){
-            var hits = epidemiaHits(o.choice.color), mine = hits.filter(function(x){ return x.p.id===bot.id; }).length;
-            return {o:o, net:hits.length-mine*2};
-          }).filter(function(x){ return x.net>0; }).sort(function(a,b){ return b.net-a.net; });
-          if(epi.length) return {type:'play', card:card, target:epi[0].o.choice};
-        }
-        if(card.kind==='anestesia'){
-          var an = getTreatmentOptions(bot, card);
-          if(an.length){
-            an.sort(function(a,b){ var pa = state.players.find(function(p){ return p.id===a.choice.playerId; }), pb = state.players.find(function(p){ return p.id===b.choice.playerId; }); return boardStrength(pb)-boardStrength(pa); });
-            return {type:'play', card:card, target:an[0].choice};
-          }
-        }
-        if(card.kind==='campana'){
-          var healthyN = COLORS.filter(function(c){ return bot.board[c] && bot.board[c].status==='healthy'; }).length;
-          if(healthyN>=2) return {type:'play', card:card, target:{}};
-        }
-        if(card.kind==='amputacion'){
-          var am = getTreatmentOptions(bot, card);
-          if(am.length) return {type:'play', card:card, target:am[0].choice};
-        }
-        if(card.kind==='adrenalina' && !state.bonus) return {type:'play', card:card, target:{}};        if(card.kind==='inmuno'){
-          var io = getTreatmentOptions(bot, card);
-          if(io.length){
-            var strength = function(opt){ var o = state.players.find(function(p){ return p.id===opt.choice.playerId; }); return boardStrength(o); };
-            io.sort(function(a,b){ return strength(b)-strength(a); });
-            return {type:'play', card:card, target:io[0].choice};
-          }
-        }
-        if(card.kind==='barrera'){
-          var bo = getTreatmentOptions(bot, card).filter(function(o){ var st=bot.board[o.choice.color].status; return st==='infected' || st==='vaccinated'; });
-          if(bo.length) return {type:'play', card:card, target:bo[0].choice};
-        }
-      }
-    }
-    var ids = bot.hand.slice(0, Math.min(3, bot.hand.length)).map(function(c){ return c.id; });
-    return {type:'discard', cardIds: ids};
+    if(c.kind==='anestesia') return threat?6:1.4+boardStrength(opponent)*.22;
+    if(c.kind==='inmuno') return threat?2:1;
+    if(c.kind==='campana') return 1.45*COLORS.filter(function(k){return bot.board[k] && bot.board[k].status==='healthy';}).length;
+    if(c.kind==='adrenalina') return 2.4;
+    if(c.kind==='amputacion') return bot.hand.some(function(h){return h.type==='organ' && (h.color===slot||h.color==='wild');})?3.6:.4;
+    return .95;
+  }
+  function decideNormalBot(bot,easy){
+    var acts=legalActions(bot);
+    if(!acts.length) return randomDiscard(bot,easy?2:3);
+    var late=state.turnCount>=state.players.length*12;
+    var wins=acts.filter(function(a){return tacticalScore(bot,a)>=100;});
+    if(wins.length && (!easy || late || Math.random()<.65)) return pickRandom(wins);
+    if(easy && Math.random()<(late ? .1:.25)) return randomDiscard(bot,2);
+    if(Math.random()<(easy ? .38:botParam(bot,'slip'))) return pickRandom(acts);
+    var best=null, value=0;
+    acts.forEach(function(a){
+      var base=tacticalScore(bot,a);
+      if(base<=0) return;
+      var score=base+preference(bot,a)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+Math.random()*(easy?3:botParam(bot,'noise')*.18);
+      if(score>value){best=a;value=score;}
+    });
+    return best||randomDiscard(bot,2);
   }
 
   /* ================= UI STATE HELPERS ================= */
@@ -1262,6 +1240,8 @@
     winShown = false; powerToastShown = true; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = []; botTimer = null;
     prevSlots = null; prevCounts = null; prevLogKey = null; touched = {}; gameFlags = {hit:false};
     var human = newPlayer('human', T('you'), false), rival = newPlayer('bot0', advRivalName(advRun.mode, n, prof), true);
+    var known=botNames().indexOf(rival.name);
+    rival.persona=known>=0 ? known : prof.boss ? ({plaga:0,reina:3,coloso:1,colonia:2})[prof.boss] : (n-1)%4;
     rival.level = prof.lv; rival.ai = {slip:prof.slip, look:prof.look, noise:prof.noise};
     if(prof.daily){ rival.boss = 'daily'; rival.bossAvatar = advRun.def.avatar; }
     else if(prof.boss){ rival.boss = prof.boss; rival.bossAvatar = BOSSES[prof.boss].avatar; } else rival.avatar = n;
@@ -1915,10 +1895,11 @@
         var targetable = targets.some(function(t){ return t.playerId===p.id && t.slot===c; });
         return slotHTML(p, c, {targetable:targetable});
       }).join('');
+      var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'" aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+T('ai.style.'+profileId(p))+' ›</button>' : '';
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
       return '<div class="oppcard'+active+'">'+
-        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+T('power.'+powerOf(p)+'.desc'))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="oppname">'+escapeHtml(p.name)+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
+        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+T('power.'+powerOf(p)+'.desc'))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
     }).join('');
@@ -2368,7 +2349,7 @@
   refreshSoundUI();
   document.getElementById('btnSound').addEventListener('click', function(){ Sfx.set(!Sfx.isOn()); });
   document.getElementById('btnLang').addEventListener('click', function(){
-    setLang(getLang()==='es' ? 'en' : 'es'); refreshProgress();
+    setLang(getLang()==='es' ? 'en' : 'es'); refreshProgress(); refreshDoctor();
     MY_NAME = T('you');
   });
 
@@ -2380,6 +2361,42 @@
     document.getElementById('onlineOptions').hidden = mode!=='online';
   });
 
+  var firstDoctor=-1;
+  try{
+    var storedDoctor=localStorage.getItem('anticuerpos_doctor');
+    if(storedDoctor!==null && /^[0-3]$/.test(storedDoctor)) firstDoctor=Number(storedDoctor);
+  }catch(e){}
+  function refreshDoctor(){
+    var name=firstDoctor<0?T('ai.random'):botNames()[firstDoctor];
+    document.getElementById('pickDoctor').innerHTML='<span>'+T('ai.first')+'</span><b>'+escapeHtml(name)+' ›</b>';
+  }
+  function doctorPicker(){
+    var root=document.getElementById('overlayRoot');
+    root.innerHTML='<div class="overlay" id="doctorOverlay"><div class="modal doctor-list" role="dialog" aria-modal="true" aria-labelledby="doctorHeading"><h3 id="doctorHeading">'+T('ai.first')+'</h3><p>'+T('ai.intro')+'</p>'+
+      [-1,0,1,2,3].map(function(id){
+        var title=id<0?T('ai.random'):botNames()[id], hint=id<0?T('ai.shuffle'):T('ai.desc.'+id);
+        return '<button class="doctor-option" data-doctor="'+id+'" aria-pressed="'+(firstDoctor===id)+'">'+(id<0?'<span class="ai-dice">⚄</span>':avatarHTML(id+1,'happy'))+'<span><b>'+escapeHtml(title)+'</b>'+(id<0?'':' · '+T('ai.style.'+id))+'<small>'+hint+'</small></span></button>';
+      }).join('')+'<button id="closeDoctors">'+T('help.close')+'</button></div></div>';
+    var overlay=document.getElementById('doctorOverlay');
+    function close(){root.innerHTML='';document.getElementById('pickDoctor').focus();}
+    overlay.onclick=function(e){
+      if(e.target===overlay || e.target.id==='closeDoctors') return close();
+      var btn=e.target.closest('[data-doctor]'); if(!btn) return;
+      firstDoctor=Number(btn.dataset.doctor);
+      try{localStorage.setItem('anticuerpos_doctor',String(firstDoctor));}catch(err){}
+      refreshDoctor(); close(); Sfx.play('tap');
+    };
+    overlay.onkeydown=function(e){if(e.key==='Escape') close();};
+    overlay.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+  }
+  refreshDoctor();
+  document.getElementById('pickDoctor').addEventListener('click',doctorPicker);
+  document.getElementById('opponents').addEventListener('click',function(e){
+    var btn=e.target.closest('[data-rival]'); if(!btn || !state) return;
+    var p=state.players[Number(btn.dataset.rival)]; if(!p || !p.isBot) return;
+    var id=profileId(p), mood=readyCount(p)>=3?'near':COLORS.some(function(c){return p.board[c] && p.board[c].status==='infected';})?'hurt':'say';
+    toast(p.name+' · '+T('ai.style.'+id)+' — '+T('ai.'+mood+'.'+id)+' '+T('ai.desc.'+id),4600);
+  });
   var chosenOpponents = 1;
   document.getElementById('oppSelect').addEventListener('click', function(e){
     var b = e.target.closest('button'); if(!b) return;
@@ -2702,9 +2719,16 @@
       var data = snap.data();
       var seats = data.seats||[];
       if(seats.length<2) return;
+      var botIndex=0;
       var players = seats.map(function(s){
         var board={}; COLORS.forEach(function(c){ board[c]=null; });
-        return {id:s.clientId, name:s.name, isBot:!!s.isBot, board:board};
+        var player={id:s.clientId, name:s.name, isBot:!!s.isBot, board:board};
+        if(player.isBot){
+          player.persona=botIndex++%4;
+          player.avatar=player.persona+1;
+          player.name=botNames()[player.persona];
+        }
+        return player;
       });
       var deck = buildDeck();
       var hands = {}, handCounts = {};

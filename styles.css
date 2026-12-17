@@ -875,3 +875,18 @@ html[data-cb] .card .cb-mark{top:5px;left:5px;right:auto;bottom:auto}
 @keyframes rx-wave{0%{opacity:0;transform:scale(.46)}24%{opacity:1}100%{opacity:0;transform:scale(3.9)}}
 @keyframes rx-shield{0%{opacity:0;transform:scale(.5)}35%{opacity:1;transform:scale(1.85)}70%{opacity:.98;transform:scale(1.68)}100%{opacity:0;transform:scale(2.16)}}
 @keyframes rx-scatter{0%{opacity:0;transform:scale(.3)}24%{opacity:1}73%{opacity:.95}100%{opacity:0;transform:translate(var(--tx),var(--ty)) scale(.86)}}
+
+/* Selección de rivales */
+.pick-doctor{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;width:100%;margin-top:14px;padding:11px 14px;min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:13px;font-size:.83rem;color:var(--ink-dim)}
+.pick-doctor b{color:var(--accent-strong)}
+.modal.doctor-list{padding:18px}
+.doctor-list p{font-size:.84rem;margin:10px 0 14px}
+.doctor-list .doctor-option{display:flex;align-items:center;gap:11px;font-size:.8rem;text-align:left;background:var(--surface-2);color:var(--ink);border:2px solid transparent;padding:10px;margin-bottom:8px;font-weight:500}
+.doctor-list .doctor-option[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.doctor-option small{display:block;color:var(--ink-dim);margin-top:3px;font-size:.77rem;line-height:1.28}
+.doctor-option .avatar,.ai-dice{flex:none;width:38px;height:38px;text-align:center;line-height:38px;font-size:32px;color:var(--accent-strong)}
+.rival-id{min-width:0;text-align:left}
+.rival-style{font-size:.65rem;display:block;font-weight:750;line-height:1.4;white-space:nowrap;color:color-mix(in srgb,var(--trait) 65%,var(--ink));position:relative}
+.rival-style::before{content:"";position:absolute;inset:-16px -3px -3px}
+.ai-0{--trait:var(--c-heart)}.ai-1{--trait:var(--accent-strong)}.ai-2{--trait:var(--c-brain)}.ai-3{--trait:var(--treatment)}
+@media(max-width:365px){.rival-id .oppname{font-size:.68rem}.oppwho{gap:3px}.oppcard .avatar{width:18px;height:18px}}

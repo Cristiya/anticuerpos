@@ -1,4 +1,4 @@
-var CACHE = 'anticuerpos-v39';
+var CACHE = 'anticuerpos-v40';
 var ASSETS = [
   './',
   './index.html',
