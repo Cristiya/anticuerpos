@@ -42,3 +42,12 @@ Prueba manual Android/web: cambiar entre Ahorro, Equilibrado y Alta en Ajustes y
 node tests/local-save.cjs
 ```
 Prueba manual: iniciar una partida local, campaña o torre; jugar varias cartas, cerrar la aplicación o elegir Ayuda > Guardar y salir. Volver a abrir y seleccionar Continuar partida. Comprobar turno, mano, mazo, órganos, ventajas y vidas. Repetir durante un turno CPU. Probar cancelar/reemplazar la partida, finalizarla y comprobar que el botón desaparece. Solo se conserva una partida local; el reto diario y tutorial no se guardan, online conserva su reingreso independiente. No se incluye la partida en la copia de estadísticas.
+
+## Equilibrio táctico de la IA
+```sh
+node tests/balance.cjs
+node tests/balance-benchmark.cjs
+```
+Prueba táctica: valora el turno extra solo si se activa, comprueba objetivos de anestesia, evita epidemias que perjudican claramente al propio jugador, prioriza una victoria inmediata y no cuenta dos veces los virus descartados. Comprueba también que una simulación no cambia la partida. El benchmark usa 120 partidas por dificultad (normal y difícil), cuatro asientos, mismo conjunto de semillas y perfiles mezclados. Opcionalmente acepta como primer argumento una copia anterior de app.js para comparar.
+
+Muestra difícil (120 partidas): antes, 72,11 turnos de media y 504 máximo; después, 70,23 y 272 máximo. Victorias por asiento (poder): antes 39/47/23/11; después 41/45/22/12. Es una muestra de IA contra IA, no una prueba de equilibrio definitivo. No se modifican composición del mazo, requisitos de los poderes ni recargas, y el reto diario conserva la IA anterior para no alterar su resultado con la misma semilla. Prueba manual: abrir Ayuda en distintos turnos y comprobar disponibilidad de la habilidad propia; ratón sobre el nombre del rival para ver su poder. Comprobar partida difícil con 1–4 rivales y que el reto diario conserva su comportamiento.
