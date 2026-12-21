@@ -1,0 +1,173 @@
+/* Identidad Anticuerpos. Capa compartida de interfaz; las reglas de cartas y
+   las ilustraciones de tapetes permanecen en styles.css. */
+:root{
+  --ac-navy:#102641;--ac-navy-2:#183b57;--ac-mint:#7cf1d4;
+  --ac-radius:16px;--ac-radius-lg:24px;
+  --ac-panel-shadow:0 6px 20px -12px #10264145;
+  --ac-press:color-mix(in srgb,var(--accent) 15%,var(--surface));
+  --ac-muted:color-mix(in srgb,var(--ink) 70%,var(--surface));
+}
+body{
+  background-image:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--accent) 10%,var(--bg)),var(--bg) 68%);
+}
+button,summary,input,select{touch-action:manipulation}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{
+  outline:3px solid var(--accent);outline-offset:3px;
+}
+.btn-primary,.modal button:not(.modal-sound):not(.modal-secondary):not(.doctor-option):not(.mat-choice):not(.perk-opt):not(.rank-flag):not(.rank-tab){
+  background:var(--accent-strong);color:var(--accent-ink);
+  border:1px solid color-mix(in srgb,var(--accent-strong) 80%,var(--ink));
+  border-radius:12px;min-height:44px;text-align:center;box-shadow:0 3px 0 color-mix(in srgb,var(--accent-strong) 65%,var(--ink));
+}
+.btn-secondary,.modal .modal-sound{
+  background:var(--surface-2);color:var(--ink);
+  border:1px solid var(--line);border-radius:12px;min-height:44px;
+  box-shadow:none;text-align:center;
+}
+.btn-text{min-height:44px;text-decoration:none;font-weight:650;color:var(--accent-strong)}
+.btn-text:hover{text-decoration:underline}
+.field-label{display:block;color:var(--ink-dim);font-weight:750;letter-spacing:.07em;margin-bottom:8px}
+.segmented{gap:6px;padding:4px;background:var(--surface-2);border-radius:14px;border:1px solid var(--line)}
+.segmented button,.setup .segmented button{
+  min-width:0;min-height:48px;box-shadow:none;background:var(--surface);border:1px solid transparent;
+  border-radius:10px;padding:8px 3px;text-align:center;line-height:1.2;overflow-wrap:anywhere;
+}
+.segmented button.active,.setup .segmented button.active{
+  background:var(--ac-navy);color:white;border-color:var(--ac-navy);box-shadow:inset 0 -3px var(--ac-mint);
+}
+.segmented button.active small,.setup .segmented button.active small{color:#c3f6eb}
+.segmented button:active,.btn-secondary:active{transform:translateY(1px)}
+/* Inicio: portada original, progreso y una zona única de configuración. */
+#screenSetup{
+  --edge:clamp(12px,4vw,24px);gap:12px;padding:0 var(--edge) calc(16px + env(safe-area-inset-bottom));
+}
+#screenSetup .cover{
+  width:calc(100% + 2 * var(--edge));margin:0 calc(-1 * var(--edge));
+  background:radial-gradient(ellipse at 50% 0%,#235f70 0%,transparent 66%),radial-gradient(#ffffff16 1px,transparent 1.4px) 0 0/19px 19px,var(--ac-navy);
+  border-radius:0 0 24px 24px;box-shadow:inset 0 -3px var(--ac-mint),0 6px 18px -14px #102641;
+  padding:calc(26px + env(safe-area-inset-top)) 16px 21px;
+}
+#screenSetup .cover h1{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.055em;font-style:normal;font-weight:700;text-shadow:0 3px #08746e}
+#screenSetup .cover .tag{font-size:.84rem;max-width:330px;line-height:1.45}
+.setup-controls{
+  display:flex;flex-direction:column;gap:14px;width:100%;padding:14px;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--ac-radius-lg);
+  box-shadow:var(--ac-panel-shadow);text-align:left;
+}
+.setup-controls #localOptions,.setup-controls #onlineOptions{min-width:0}
+.setup-controls #localOptions>.field-label:not(:first-child){margin-top:14px}
+.setup-controls .pick-doctor{border-radius:12px;background:var(--surface-2);padding:12px;min-height:48px}
+.setup-controls #btnStartLocal{width:100%;margin-top:16px;padding:14px}
+#btnStartLocal:before{border-left-color:currentColor}
+.setup .setup-controls .btn-primary{background:var(--accent-strong);color:var(--accent-ink);box-shadow:0 3px 0 color-mix(in srgb,var(--accent-strong) 65%,var(--ink))}
+.setup-controls .side-modes{margin-top:14px;gap:8px}
+.setup-controls .side-modes button,.setup-controls .btn-tutorial{min-height:46px;padding:10px 6px}
+.setup-controls .btn-tutorial{margin-top:8px;background:var(--surface-2);border-color:var(--line)}
+.setup-controls .side-modes .btn-adventure{background:color-mix(in srgb,var(--treatment) 13%,var(--surface));color:color-mix(in srgb,var(--treatment) 75%,var(--ink));border-color:color-mix(in srgb,var(--treatment) 35%,var(--line))}
+.setup-controls .side-modes .btn-daily{background:color-mix(in srgb,#ecae42 18%,var(--surface));color:color-mix(in srgb,#ba761b 45%,var(--ink));border-color:color-mix(in srgb,#ecae42 45%,var(--line))}
+.setup-controls .resume-panel{margin:0 0 14px;padding:10px;background:var(--ac-press);border:1px solid var(--accent);border-radius:14px;gap:6px}
+.setup-controls .resume-panel #btnResume{min-height:44px;font-size:.95rem;padding:10px}
+.setup-controls .resume-panel #btnDiscardSave{font-size:.76rem;min-height:42px}
+.setup-controls .text-input{margin-bottom:12px}
+#joinRow{margin-top:12px}
+#joinRow .btn-primary{width:100%}
+#screenSetup .rules-card{border-radius:var(--ac-radius);order:2;text-align:left}
+#screenSetup .mini-actions{order:3;gap:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.mini-actions .btn-text{background:var(--surface);border:1px solid var(--line);border-radius:12px;text-align:center;padding:8px;line-height:1.25}
+#screenSetup #btnProgress{margin-top:0;border:1px solid #34516a;border-radius:var(--ac-radius)}
+.xp-row{background:var(--ac-navy);color:white}
+@media(min-width:850px){
+  #screenSetup{max-width:1100px;margin:0 auto;min-height:100dvh;padding:clamp(24px,5vh,56px) 24px;display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"cover controls" "progress controls" "rules controls" "mini controls";
+    align-content:center;align-items:start;gap:14px 22px}
+  #screenSetup .cover{grid-area:cover;width:100%;margin:0;max-width:none;padding:56px 24px 32px;border-radius:var(--ac-radius-lg)}
+  #screenSetup .setup-controls{grid-area:controls;max-width:none;margin:0;padding:24px;align-self:stretch;justify-content:center}
+  #screenSetup #btnProgress{grid-area:progress;max-width:none;margin:0}
+  #screenSetup .rules-card{grid-area:rules;max-width:none;margin:0;order:0}
+  #screenSetup .mini-actions{grid-area:mini;max-width:none;margin:0;order:0}
+  #screenSetup .cover .glyphs{height:122px}
+  #screenSetup .cover .fcard{width:70px;height:93px}
+  #screenSetup .cover .fcard svg{width:52px;height:52px}
+  #screenSetup .cover .fvirus{right:calc(50% - 142px);width:43px;height:43px}
+  #screenSetup .cover h1{font-size:clamp(2.6rem,4vw,3.8rem)}
+  #screenSetup .cover .tag{font-size:.95rem}
+  #screenSetup>.sound-toggle,#screenSetup>.lang-toggle{top:calc(clamp(24px,5vh,56px) + 10px)}
+  #screenSetup>.sound-toggle{left:36px}
+  #screenSetup>.lang-toggle{right:calc(50% + 24px)}
+}
+@media(max-width:359px){.setup-controls{padding:10px;gap:10px}.setup-controls .segmented button small{font-size:.6rem}#screenSetup .cover{padding-inline:10px}}
+/* Sala online: mismos materiales visuales, código principal. */
+.lobby{justify-content:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+.lobby-inner{padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--ac-radius-lg);box-shadow:var(--ac-panel-shadow)}
+.lobby-heading{font-size:1.65rem;letter-spacing:-.04em;text-align:left}
+.lobby .room-code{background:var(--ac-navy);color:var(--ac-mint);border:1px solid #3c5971;border-radius:var(--ac-radius);box-shadow:inset 0 -3px #267e79}
+.lobby .seat-row{background:var(--surface-2);border-radius:12px;min-height:46px}
+.lobby .seat-remove{width:40px;height:40px;border-radius:10px}
+.lobby .lobby-actions{border-top:1px solid var(--line);padding-top:12px}
+/* Tablero: contraste de turno, progreso del cuerpo y superficies legibles. */
+.game .topbar{background:var(--ac-navy);border-bottom:2px solid #2b6b70}
+.game .turn-indicator{background:#d7e8ef;color:#14344c;border:1px solid #b5c9d8;line-height:1.3}
+.game .turn-indicator[data-turn=mine]{background:var(--ac-mint);color:#082e35;border-color:var(--ac-mint)}
+.game .turn-indicator[data-turn=over]{background:#e5e8ec;color:#405065}
+.game .helpbtn{min-width:40px;min-height:40px;border-radius:12px}
+.game .opponents{gap:8px}
+.game .oppcard{border-radius:14px;border:1px solid var(--line);box-shadow:0 3px 0 #10264124,0 6px 14px #10264115}
+.game .oppcard.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 5px 12px #10264124}
+.game .opphand{border-radius:6px;background:var(--surface-2);padding:2px 4px;line-height:1.2}
+.game .myboard .rowlabel{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;max-width:600px;margin-inline:auto;border:1px solid var(--line);border-radius:10px;padding:4px 9px;background:var(--surface);color:var(--ink)}
+.body-progress{color:var(--accent-strong);font-size:.72rem;letter-spacing:0;text-transform:none;font-weight:750;white-space:nowrap}
+.body-progress[data-complete=true]{color:var(--ok)}
+.game .myboard .myslots{gap:7px}
+.game .handbar{border-top:2px solid var(--accent);border-radius:18px 18px 0 0}
+.game .actions button{min-height:44px;border-radius:12px}
+.game .actions button:not(.danger){background:var(--accent-strong);color:var(--accent-ink)}
+.game .actions button.danger{background:var(--surface-2);color:var(--c-heart);border-color:var(--line)}
+.game .card .card-kind{font-weight:800;letter-spacing:.035em}
+.game .card .card-title{font-weight:750}
+.game .card .card-sub{color:var(--ac-muted)}
+@media(max-height:700px){.game .opponents{gap:5px}.game .myboard .rowlabel{padding-block:3px}.game .actions button{min-height:40px}}
+/* Diálogos: una carcasa común, desplazamiento en móviles y énfasis consistente. */
+.overlay{padding:clamp(10px,4vw,22px);background:#102641a8;backdrop-filter:blur(3px);overscroll-behavior:contain}
+.modal{
+  max-width:440px;max-height:calc(100dvh - 2 * clamp(10px,4vw,22px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-top:4px solid var(--accent);
+  border-radius:var(--ac-radius-lg);padding:clamp(14px,4vw,24px);box-shadow:0 20px 72px #071a2c65;
+  scrollbar-width:thin;
+}
+.modal h3{font-size:1.38rem;letter-spacing:-.035em;color:var(--ink);margin-bottom:12px}
+.modal h4{letter-spacing:.055em;font-size:.76rem}
+.modal .modal-sound,.modal .modal-secondary{min-height:44px;margin-top:8px}
+.modal .modal-secondary{border-radius:12px}
+.modal .stat-grid{gap:7px}
+.modal .stat,.modal .ach,.modal .adv-card,.modal .adv-list li{border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.modal .stat{min-width:0}
+.modal .stat b{overflow-wrap:anywhere}
+.modal .ach.on{background:var(--ac-press);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.modal .adv-card{padding:14px;gap:8px;border-left:4px solid var(--treatment)}
+.modal .adv-card.tower-card{border-left-color:#d6a049}
+.modal .adv-card b{font-size:1.12rem}
+.modal .adv-prog{color:var(--accent-strong);font-weight:750}
+.modal .adv-head{padding:12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line)}
+.modal .adv-head h3{margin:4px 0 0}
+.modal.adv-intro-modal,.modal .adv-list li{overflow-wrap:anywhere}
+.modal .adv-list li.adv-none{border:0;background:transparent}
+.modal .doctor-option{border-radius:12px;min-height:56px}
+.modal .doctor-option[aria-pressed=true]{border-color:var(--accent)}
+.modal .mat-choice{border-radius:12px}
+.modal .rank-tab{min-height:44px;border-radius:10px}
+.modal .rank-tab.on{background:var(--ac-navy);color:white;border-color:var(--ac-navy);box-shadow:inset 0 -3px var(--ac-mint)}
+.modal .xp-result{border:1px solid var(--line);border-radius:12px}
+.win-modal{border-top-color:#c99545}
+.win-modal.won{border-top-color:var(--accent)}
+.win-modal.won h2{color:var(--accent-strong);background:none}
+.win-modal .win-body{gap:6px}
+.win-modal .win-organ{min-width:0;flex-shrink:1}
+.sheet{border-top:3px solid var(--accent);border-radius:20px 20px 0 0}
+.sheet .opt,.sheet .cancel{min-height:44px}
+.graphics-select,.backup-text{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
+/* No se aplican animaciones nuevas; los modos ahorro, daltonismo y movimiento
+   reducido siguen dependiendo de los atributos originales. */
+@media(max-height:540px){
+  .overlay{align-items:flex-start}
+  .modal{max-height:calc(100dvh - 22px);padding:14px}
+}
