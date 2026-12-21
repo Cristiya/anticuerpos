@@ -9,10 +9,10 @@ function start(){
   server=clone(initial);hand=[{id:1}];writes=0;recoveries=0;applied=0;saved=0;
   room={collection:()=>({doc:id=>({id})})};
   const db={runTransaction:async fn=>{const queued=[];await fn({get:async ref=>ref===room?{exists:true,data:()=>({status:'playing',hostId:'p',gameState:clone(server)})}:{exists:true,data:()=>({cards:clone(hand)})},update:(_,d)=>queued.push(()=>{server=clone(d.gameState);writes++}),set:(_,d)=>queued.push(()=>{hand=clone(d.cards)})});queued.forEach(f=>f());}};
-  ctx={fbDb:db,onlineRoomRef:room,onlineConfirmed:clone(initial),onlineRoomFresh:true,onlinePending:null,onlineLatestData:null,onlineStats:{cards:1},STATS:{cards:0},saveStats:()=>saved++,MY_ID:'p',myHandCards:[{id:1}],myHandReady:true,botHands:{},botHandReady:{},T:k=>k,render(){},toast(){},enterLobby:()=>{recoveries++;ctx.onlinePending=null},applyOnlineRoomState:()=>applied++,expiresIn:()=>0,HAND_TTL_MS:12,state:clone(initial)};
+  ctx={fbDb:db,onlineRoomRef:room,onlineConfirmed:clone(initial),onlineRoomFresh:true,onlinePending:null,onlineLatestData:null,onlineStats:{cards:1},STATS:{cards:0},saveStats:()=>saved++,MY_ID:'p',myHandCards:[{id:1}],myHandReady:true,botHands:{},botHandReady:{},T:k=>k,render(){},toast(){},clearSelection(){},setTimeout(){},clearTimeout(){},onlineListenerEpoch:1, retryOnlineListeners:()=>{recoveries++;ctx.onlineRoomFresh=false},applyOnlineRoomState:()=>applied++,expiresIn:()=>0,HAND_TTL_MS:12,state:clone(initial)};
   ctx.state.players[0].hand=[{id:2}];ctx.state.players[1].hand=[];
   ctx.state.deck=[];ctx.state.discard=[{id:1}];ctx.state.turn=1;ctx.state.turnCount=2;
-  vm.runInNewContext(part('  function canonicalOnline','  function ensureFirebase')+part('  function publicState','  /* Guante de Látex: quien'),ctx);
+  vm.runInNewContext(part('  function canonicalOnline','  /* La versión actual conserva')+ 'function cancelOnlineRetry(){};' +part('  function publicState','  /* Guante de Látex: quien'),ctx);
 }
 (async()=>{
   start();
@@ -31,5 +31,9 @@ function start(){
   assert.equal(writes,0,'no sobrescribir la partida nueva');assert.equal(recoveries,1);assert.equal(ctx.STATS.cards,0);
   start();hand=[{id:9}];ctx.pushOnlineState([ctx.state.players[0]]);await tick();
   assert.equal(writes,0,'rechazar mano obsoleta aunque tenga el mismo número de cartas');assert.equal(recoveries,1);
+  start();ctx.pushOnlineState([ctx.state.players[0]]);await tick();
+  ctx.onlineConfirmed=clone(server);ctx.onlineConfirmed.revision++;
+  ctx.onlineLatestData={gameState:clone(ctx.onlineConfirmed)};
+  ctx.settleOnlineWrite();assert.equal(ctx.onlinePending,null,'una revisión posterior no espera cartas ya reemplazadas');
   console.log('Sincronización online OK');
 })().catch(err=>{console.error(err);process.exitCode=1});

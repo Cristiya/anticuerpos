@@ -27,6 +27,8 @@ const roomPath='rooms/ABCD', handPath=roomPath+'/hands/host';
   await assertFails(getDoc(doc(guest,handPath)));
   await assertFails(updateDoc(doc(guest,roomPath),{'gameState.turnCount':1}));
   await assertFails(updateDoc(hr,{'gameState.turnCount':40}));
+  await assertFails(updateDoc(hr,{'gameState.turnCount':1,'gameState.onlineProtocol':2}));
+  await assertFails(updateDoc(hr,{'gameState.turnCount':1,'gameState.powerRules':2}));
   await assertFails(updateDoc(hr,{status:'over','gameState.over':true,'gameState.turnCount':1,'gameState.winnerId':'host'}));
   await assertFails(updateDoc(hr,{'gameState.players':[players[1],players[0]],'gameState.turnCount':1}));
   await assertFails(setDoc(hh,{cards:[brain]})); // no cambiar la mano sin actualizar la sala

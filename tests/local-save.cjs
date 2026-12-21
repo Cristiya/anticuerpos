@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const src=fs.readFileSync('app.js','utf8');
 function part(a,b){const start=src.indexOf(a),end=src.indexOf(b,start);assert.ok(start>=0&&end>start,a);return src.slice(start,end)}
 const data=new Map();let confirm=true, alerts=0, rendered=0, scheduled=0, writes=0;
-const ctx={Math,Date,colorLabel:k=>k,T:k=>k,statCount(){},TUTORIAL:false,gameFlags:{hit:false},HAND_SIZE:3,COLORS:['heart','brain','lung','kidney'],
+const ctx={onlineJoining:false,Math,Date,colorLabel:k=>k,T:k=>k,statCount(){},TUTORIAL:false,gameFlags:{hit:false},HAND_SIZE:3,COLORS:['heart','brain','lung','kidney'],
   ADV:{camp:{level:1,perks:[]},tower:{level:5,lives:3,perks:['hand','seed']}},STATS:{rewarded:[]},
   localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
   saveStats(){writes++},saveAdv(){},window:{confirm:()=>confirm,alert(){alerts++}},document:{getElementById(){return null}},

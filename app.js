@@ -413,6 +413,7 @@
   var TUTORIAL = false, TUT = {started:false, finished:false};
   function tutDone(){ try{ return localStorage.getItem('anticuerpos_tut')==='1'; }catch(e){ return false; } }
   function startTutorial(){
+    if(onlineJoining){toast(T('online.joining'));return false;}
     TUTORIAL = true; TUT = {started:false, finished:false};
     GAME_MODE = 'local'; MY_ID = 'human'; winShown = false; powerToastShown = true; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = [];
     botTimer = null; prevSlots = null; prevCounts = null;
@@ -514,6 +515,7 @@
   }
 
   function startGameLocal(numBots){
+    if(onlineJoining){toast(T('online.joining'));return false;}
     if(!replaceLocalSave()) return false;
     advRun=null;
     TUTORIAL = false;
@@ -1387,6 +1389,7 @@
     document.getElementById('advExit').addEventListener('click', function(){ root.innerHTML = ''; advRun = null; goToSetup(); });
   }
   function startAdvMatch(){
+    if(onlineJoining){toast(T('online.joining'));return false;}
     if(advRun.mode!=='daily' && !replaceLocalSave()) return false;
     var d = advData(), n = d.level, prof = advProfile(advRun.mode, n), rules = advRulesOf(prof);
     TUTORIAL = false; GAME_MODE = 'local'; MY_ID = 'human';
@@ -2273,8 +2276,10 @@
      persona, el anfitrión puede saltarlo. No hay detección de "desconectado": es una decisión suya. */
   var SKIP_DELAY_MS = 20000, turnKey = null, turnSince = 0, skipTimer = null;
   function skipTarget(){
-    if(GAME_MODE!=='online' || !isOnlineHost || !state || state.over || onlinePending || !onlineRoomFresh) return null;
-    var key = state.matchId+'|'+state.turnCount+'|'+(state.gloveFor||[]).join(',');
+    if(GAME_MODE!=='online' || !isOnlineHost || !state || state.over || onlinePending || !onlineRoomFresh){
+      turnKey=null; clearTimeout(skipTimer); return null;
+    }
+    var key = state.matchId+'|'+state.turnCount+'|'+(state.revision||0)+'|'+(state.gloveFor||[]).join(',');
     if(key!==turnKey){
       turnKey = key; turnSince = Date.now();
       clearTimeout(skipTimer);
@@ -2294,6 +2299,7 @@
     var t = skipTarget(); if(!t || !onlineRoomRef) return;
     if(!window.confirm(T(t.glove ? 'confirm.skipGlove' : 'confirm.skipTurn', {n:t.name}))) return;
     var ref = onlineRoomRef, base=onlineConfirmed;
+    var current=skipTarget(); if(!current || current.id!==t.id || current.glove!==t.glove) return;
     fbDb.runTransaction(function(tx){
       return tx.get(ref).then(function(snap){
         var data=snap.exists && snap.data(), gs=data && data.gameState;
@@ -2683,6 +2689,7 @@
       mode:T('resume.mode.'+saved.mode),n:saved.match.turnCount+1});
   }
   function resumeLocalGame(){
+    if(onlineJoining){toast(T('online.joining'));return false;}
     var saved=readLocalSave();
     if(!saved){refreshResumeUI();return;}
     if(saved.mode!=='local' && saved.signature!==checkpointSignature(saved.mode)){
@@ -2936,6 +2943,36 @@
     onlineConfirmed=null; onlineLatestData=null; onlineRoomFresh=false; onlinePending=null; onlineStats={};
   }
 
+  /* La versión actual conserva el protocolo de las salas existentes. No interpretar
+     reglas futuras con el motor antiguo; la exclusión de clientes antiguos requerirá otro espacio de salas. */
+  function supportedOnlineGame(gs){
+    return !!gs && (gs.onlineProtocol===undefined || gs.onlineProtocol===1)
+      && (gs.powerRules===undefined || gs.powerRules===1);
+  }
+  var onlineListenerEpoch=0, onlineRetryTimer=null, onlineRetryCount=0, onlineJoining=false;
+  function cancelOnlineRetry(){
+    clearTimeout(onlineRetryTimer); onlineRetryTimer=null;
+  }
+  function onlineHealthy(){
+    if(!onlineRoomFresh || !onlineLatestData || (onlineLatestData.status==='playing' && !myHandReady)) return;
+    if(onlineLatestData.status==='playing' && isOnlineHost && onlineLatestData.gameState.players.some(function(p){return p.isBot && !botHandReady[p.id];})) return;
+    onlineRetryCount=0;
+  }
+  function retryOnlineListeners(ref, epoch, err){
+    if(ref!==onlineRoomRef || epoch!==onlineListenerEpoch) return;
+    if(onlineRetryTimer!==null) return;
+    epoch=++onlineListenerEpoch; // invalidar callbacks de listeners que han fallado
+    onlineRoomFresh=false; myHandReady=false; botHandReady={};
+    if(state && GAME_MODE==='online') render();
+    else if(lastRoom && lastRoom.status==='lobby') renderLobby(lastRoom);
+    if(err) toast(T('online.reconnecting'), 3000);
+    var delay=Math.min(30000,1000*Math.pow(2,Math.min(onlineRetryCount++,5)));
+    onlineRetryTimer=setTimeout(function(){
+      onlineRetryTimer=null;
+      if(ref!==onlineRoomRef || epoch!==onlineListenerEpoch) return;
+      subscribeOnlineRoom();
+    },delay);
+  }
   function ensureFirebase(){
     if(fbDb) return fbDb;
     if(typeof firebase==='undefined') return null;
@@ -2970,10 +3007,12 @@
   }
 
   function createOnlineRoom(){
+    if(onlineJoining) return;
     var db = ensureFirebase();
     if(!db){ onlineHint(T('online.notConfigured'), true); return; }
     MY_NAME = sanitizeName(document.getElementById('nameInput').value);
     localStorage.setItem('anticuerpos_name', MY_NAME);
+    onlineJoining=true;
     var code = generateRoomCode();
     onlineHint(T('online.creating'));
     ensureAuth().then(function(uid){
@@ -3003,21 +3042,24 @@
       }
       return reserve(0);
     }).then(function(){
+      onlineJoining=false;
       onlineRoomCode = code;
       isOnlineHost = true;
       localStorage.setItem('anticuerpos_room', code);
       onlineHint('');
       enterLobby();
-    }).catch(function(err){ onlineHint(T('online.createFail',{m:err.message}), true); });
+    }).catch(function(err){ onlineJoining=false; onlineHint(T('online.createFail',{m:err.message}), true); });
   }
 
   function joinOnlineRoom(){
+    if(onlineJoining) return;
     var db = ensureFirebase();
     if(!db){ onlineHint(T('online.notConfigured'), true); return; }
     var code = (document.getElementById('codeInput').value||'').trim().toUpperCase();
     if(code.length!==4){ onlineHint(T('online.codeLen'), true); return; }
     MY_NAME = sanitizeName(document.getElementById('nameInput').value);
     localStorage.setItem('anticuerpos_name', MY_NAME);
+    onlineJoining=true;
     var ref = db.collection('rooms').doc(code);
     onlineHint(T('online.joining'));
     ensureAuth().then(function(uid){
@@ -3026,6 +3068,7 @@
         return tx.get(ref).then(function(snap){
           if(!snap.exists) throw new Error('NOT_FOUND');
           var data = snap.data();
+          if(data.gameState && !supportedOnlineGame(data.gameState)) throw new Error('VERSION');
           var seats = data.seats||[];
           var already = seats.some(function(s){ return s.clientId===MY_ID; });
           /* quien ya estaba sentado puede volver a entrar aunque la partida haya empezado */
@@ -3039,16 +3082,19 @@
         });
       });
     }).then(function(){
+      onlineJoining=false;
       onlineRoomCode = code;
       onlineRoomRef = ref;
       localStorage.setItem('anticuerpos_room', code);
       onlineHint('');
       enterLobby();
     }).catch(function(err){
+      onlineJoining=false;
       var m = err && err.message;
       var msg = m==='NOT_FOUND' ? T('online.notFound')
         : m==='STARTED' ? T('online.started')
         : m==='FULL' ? T('online.full')
+        : m==='VERSION' ? T('online.version')
         : T('online.joinFail',{m:m});
       onlineHint(msg, true);
     });
@@ -3065,20 +3111,40 @@
     resetOnlineSync(); resetGameUi();
     winShown = false; powerToastShown = false; lastLogShown = null; seenCardIds = {};
     showScreen('lobby');
-    if(onlineUnsub) onlineUnsub();
-    startHandListeners();
+    cancelOnlineRetry(); onlineRetryCount=0;
+    subscribeOnlineRoom();
     startHostWatch();
+  }
+  function subscribeOnlineRoom(){
+    if(!onlineRoomRef) return;
+    var epoch=++onlineListenerEpoch;
+    if(onlineUnsub) onlineUnsub();
+    onlineRoomFresh=false; hostBotScheduledTurn=-1;
+    startHandListeners();
     var listeningRoom=onlineRoomRef;
     onlineUnsub = listeningRoom.onSnapshot({includeMetadataChanges:true},function(snap){
-      if(onlineRoomRef!==listeningRoom) return;
+      if(onlineRoomRef!==listeningRoom || epoch!==onlineListenerEpoch) return;
       onlineRoomFresh=!snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
       if(!snap.exists){
-        if(!onlineRoomFresh) return;
+        if(!onlineRoomFresh){if(state && GAME_MODE==='online') render(); else if(lastRoom && lastRoom.status==='lobby') renderLobby(lastRoom); return;}
         document.getElementById('overlayRoot').innerHTML='';
-        toast(T('online.closed')); leaveOnlineRoomSilently(); goToSetup(); return;
+        toast(T('online.closed')); leaveOnlineRoomSilently(); state=null; goToSetup(); return;
       }
       var data = snap.data();
+      /* Una copia de caché no confirma una expulsión, cambio de anfitrión o revancha. */
+      if(!onlineRoomFresh){
+        if(state && GAME_MODE==='online') render();
+        else if(lastRoom && lastRoom.status==='lobby') renderLobby(lastRoom);
+        return;
+      }
+      if(!(data.seats||[]).some(function(s){return s.clientId===MY_ID;})){
+        document.getElementById('overlayRoot').innerHTML=''; toast(T('online.kicked')); leaveOnlineRoomSilently(); state=null; goToSetup(); return;
+      }
+      if(data.gameState && !supportedOnlineGame(data.gameState)){
+        document.getElementById('overlayRoot').innerHTML=''; toast(T('online.version'),4000); leaveOnlineRoomSilently(); state=null; goToSetup(); return;
+      }
       trackHost(data);
+      onlineLatestData=data;
       if(data.status==='lobby'){
         if(document.getElementById('screenLobby').hidden){   /* revancha: vuelven todos a la sala */
           resetOnlineSync(); onlineRoomFresh=!snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
@@ -3087,14 +3153,15 @@
           showScreen('lobby');
           toast(T('online.rematch'), 2600);
         }
-        renderLobby(data);
+        onlineLatestData=data; onlineHealthy(); renderLobby(data);
       } else if(data.status==='playing' || data.status==='over'){
         onlineLatestData=data;
         if(onlineRoomFresh) onlineConfirmed=onlineClone(data.gameState);
+        onlineHealthy();
         if(onlinePending){ settleOnlineWrite(); return; }
         applyOnlineRoomState(data);
       }
-    }, function(err){ onlineRoomFresh=false; if(state) render(); toast(T('online.lost',{m:err.message})); });
+    }, function(err){ retryOnlineListeners(listeningRoom,epoch,err); });
   }
   function applyOnlineRoomState(data){
     GAME_MODE = 'online';
@@ -3127,7 +3194,7 @@
     }
     document.getElementById('seatsList').innerHTML = seats.map(function(s){
       var isHost = s.clientId===data.hostId;
-      var canRemove = isOnlineHost && !isHost;
+      var canRemove = onlineRoomFresh && isOnlineHost && !isHost;
       return '<div class="seat-row">'+
         '<span class="seat-name">'+escapeHtml(s.name)+(isHost?' <b class="host-badge">'+T('badge.host')+'</b>':'')+(s.isBot?' <b class="bot-badge">'+T('badge.bot')+'</b>':'')+'</span>'+
         (canRemove? '<button class="seat-remove" data-id="'+s.clientId+'">✕</button>' : '')+
@@ -3135,36 +3202,40 @@
     }).join('');
     document.getElementById('lobbyHostActions').hidden = !isOnlineHost;
     document.getElementById('lobbyWaitingMsg').hidden = isOnlineHost;
-    document.getElementById('btnStartOnline').disabled = seats.length<2;
-    document.getElementById('btnAddBot').disabled = seats.length>=5;
+    document.getElementById('btnStartOnline').disabled = !onlineRoomFresh || seats.length<2;
+    document.getElementById('btnAddBot').disabled = !onlineRoomFresh || seats.length>=5;
   }
 
   document.getElementById('seatsList').addEventListener('click', function(e){
-    var btn = e.target.closest('.seat-remove'); if(!btn || !onlineRoomRef) return;
+    var btn = e.target.closest('.seat-remove'); if(!btn || !onlineRoomRef || !onlineRoomFresh || !isOnlineHost) return;
     var idToRemove = btn.dataset.id;
-    onlineRoomRef.get().then(function(snap){
-      if(!snap.exists) return;
+    var ref=onlineRoomRef;
+    fbDb.runTransaction(function(tx){return tx.get(ref).then(function(snap){
+      if(!snap.exists || ref!==onlineRoomRef) return;
       var data = snap.data();
+      if(data.status!=='lobby' || data.hostId!==MY_ID || idToRemove===MY_ID) return;
       var seats = (data.seats||[]).filter(function(s){ return s.clientId!==idToRemove; });
       var uids = (data.uids||[]).filter(function(u){ return u!==idToRemove; });
-      return onlineRoomRef.update({seats:seats, uids:uids});
-    });
+      tx.update(ref,{seats:seats, uids:uids});
+    });}).catch(function(err){toast(T('online.syncFail',{m:err.message}));});
   });
   document.getElementById('btnAddBot').addEventListener('click', function(){
-    if(!onlineRoomRef) return;
-    onlineRoomRef.get().then(function(snap){
-      if(!snap.exists) return;
+    if(!onlineRoomRef || !onlineRoomFresh || !isOnlineHost) return;
+    var ref=onlineRoomRef;
+    fbDb.runTransaction(function(tx){return tx.get(ref).then(function(snap){
+      if(!snap.exists || ref!==onlineRoomRef) return;
       var data = snap.data();
+      if(data.status!=='lobby' || data.hostId!==MY_ID) return;
       var seats = data.seats||[];
       if(seats.length>=5) return;
       var botNum = seats.filter(function(s){ return s.isBot; }).length+1;
       var names = botNames();
       seats = seats.concat([{clientId:'bot_'+Date.now()+'_'+botNum, name:(names[(botNum-1)%names.length]||('CPU '+botNum)), isBot:true}]);
-      return onlineRoomRef.update({seats:seats});
-    });
+      tx.update(ref,{seats:seats});
+    });}).catch(function(err){toast(T('online.syncFail',{m:err.message}));});
   });
   document.getElementById('btnStartOnline').addEventListener('click', function(){
-    if(!onlineRoomRef) return;
+    if(!onlineRoomRef || !onlineRoomFresh || !isOnlineHost) return;
     var ref=onlineRoomRef;
     fbDb.runTransaction(function(tx){ return tx.get(ref).then(function(snap){
       if(!snap.exists) return;
@@ -3197,37 +3268,35 @@
   });
 
   function leaveOnlineRoomSilently(removeFromSeats){
+    ++onlineListenerEpoch; cancelOnlineRetry(); onlineRetryCount=0;
     if(onlineUnsub){ onlineUnsub(); onlineUnsub=null; }
-    resetOnlineSync();
+    resetOnlineSync(); turnKey=null; clearTimeout(skipTimer);
     stopHandListeners();
     stopHostWatch();
     if(removeFromSeats && onlineRoomRef){
-      var ref = onlineRoomRef;
-      ref.get().then(function(snap){
+      var ref = onlineRoomRef, leavingId=MY_ID;
+      fbDb.runTransaction(function(tx){return tx.get(ref).then(function(snap){
         if(!snap.exists) return;
         var data = snap.data();
-        if(data.hostId===MY_ID){
-          /* si se va el anfitrión cede el cargo a otro jugador humano; si no hay nadie más (o la
-             partida ya terminó) la sala se cierra */
-          var next = (data.seats||[]).find(function(s){ return !s.isBot && s.clientId!==MY_ID; });
+        if(data.hostId===leavingId){
+          /* Ceder el cargo con la lista de asientos confirmada, no una copia antigua. */
+          var next = (data.seats||[]).find(function(s){ return !s.isBot && s.clientId!==leavingId; });
           if(next && (data.status==='lobby' || data.status==='playing')){
             var upd = {hostId: next.clientId};
             if(data.status==='lobby'){
-              upd.seats = (data.seats||[]).filter(function(s){ return s.clientId!==MY_ID; });
-              upd.uids = (data.uids||[]).filter(function(u){ return u!==MY_ID; });
+              upd.seats = (data.seats||[]).filter(function(s){ return s.clientId!==leavingId; });
+              upd.uids = (data.uids||[]).filter(function(u){ return u!==leavingId; });
             }
-            return ref.update(upd);
+            tx.update(ref,upd); return;
           }
-          var batch = fbDb.batch();
-          (data.seats||[]).forEach(function(s){ batch.delete(ref.collection('hands').doc(s.clientId)); });
-          batch.delete(ref);
-          return batch.commit();
+          (data.seats||[]).forEach(function(s){ tx.delete(ref.collection('hands').doc(s.clientId)); });
+          tx.delete(ref); return;
         }
-        if(data.status!=='lobby') return;
-        var seats=(data.seats||[]).filter(function(s){ return s.clientId!==MY_ID; });
-        var uids=(data.uids||[]).filter(function(u){ return u!==MY_ID; });
-        return ref.update({seats:seats, uids:uids});
-      }).catch(function(){});
+        if(data.status!=='lobby' || (data.uids||[]).indexOf(leavingId)<0) return;
+        var seats=(data.seats||[]).filter(function(s){ return s.clientId!==leavingId; });
+        var uids=(data.uids||[]).filter(function(u){ return u!==leavingId; });
+        tx.update(ref,{seats:seats, uids:uids});
+      });}).catch(function(){});
     }
     localStorage.removeItem('anticuerpos_room');
     onlineRoomRef=null; onlineRoomCode=null; hostBotScheduledTurn=-1;
@@ -3251,6 +3320,7 @@
     var key = data.hostId+'|'+ping;
     if(key!==lastPingKey){ lastPingKey = key; hostChangeAt = Date.now(); }
     if(lastHostId!==null && data.hostId!==lastHostId){
+      hostBotScheduledTurn=-1;
       if(data.hostId===MY_ID) toast(T('online.nowHost'), 3000);
       else {
         var h = (data.seats||[]).find(function(s){ return s.clientId===data.hostId; });
@@ -3265,7 +3335,7 @@
     stopHostWatch();
     hostChangeAt = Date.now();
     hostTimer = setInterval(function(){
-      if(!onlineRoomRef || !lastRoom) return;
+      if(!onlineRoomRef || !lastRoom || !onlineRoomFresh) return;
       if(isOnlineHost){
         if(lastRoom.status!=='over' && Date.now()-lastBeatAt>=HEARTBEAT_MS){
           lastBeatAt = Date.now();
@@ -3278,7 +3348,7 @@
   }
   function stopHostWatch(){
     if(hostTimer){ clearInterval(hostTimer); hostTimer = null; }
-    lastRoom = null; lastHostId = null; lastPingKey = null; takingOver = false;
+    lastBeatAt=0; lastRoom = null; lastHostId = null; lastPingKey = null; takingOver = false;
   }
   function checkHostAlive(){
     if(takingOver || lastRoom.status==='over') return;
@@ -3313,26 +3383,26 @@
 
   function startHandListeners(){
     stopHandListeners();
-    var ref=onlineRoomRef;
+    var ref=onlineRoomRef, epoch=onlineListenerEpoch;
     handUnsub = handsCol().doc(MY_ID).onSnapshot({includeMetadataChanges:true},function(s){
-      if(ref!==onlineRoomRef) return;
+      if(ref!==onlineRoomRef || epoch!==onlineListenerEpoch) return;
       myHandCards = s.exists ? (s.data().cards||[]) : [];
       myHandReady = s.exists && !s.metadata.fromCache && !s.metadata.hasPendingWrites;
-      afterHandChange();
-    }, function(err){ console.warn('mano', err); });
+      onlineHealthy(); afterHandChange();
+    }, function(err){ retryOnlineListeners(ref,epoch,err); });
   }
   function startBotHandListeners(){
     if(botListening || !state) return;
     botListening = true;
     state.players.forEach(function(p){
       if(!p.isBot) return;
-      var ref=onlineRoomRef;
+      var ref=onlineRoomRef, epoch=onlineListenerEpoch;
       botHandUnsubs.push(handsCol().doc(p.id).onSnapshot({includeMetadataChanges:true},function(s){
-        if(ref!==onlineRoomRef || !isOnlineHost || !botListening) return;
+        if(ref!==onlineRoomRef || epoch!==onlineListenerEpoch || !isOnlineHost || !botListening) return;
         botHands[p.id] = s.exists ? (s.data().cards||[]) : [];
         botHandReady[p.id] = s.exists && !s.metadata.fromCache && !s.metadata.hasPendingWrites;
-        afterHandChange();
-      }, function(err){ console.warn('mano CPU', err); }));
+        onlineHealthy(); afterHandChange();
+      }, function(err){ if(isOnlineHost && botListening) retryOnlineListeners(ref,epoch,err); }));
     });
   }
   function stopHandListeners(){
@@ -3398,23 +3468,30 @@
       Object.keys(pending.stats).forEach(function(k){ STATS[k]+=pending.stats[k]; });
       if(Object.keys(pending.stats).length) saveStats();
       pending.ack=true; settleOnlineWrite();
+      /* Un ACK puede llegar antes que los listeners. Si se atascan, volver a
+         suscribir sin repetir la escritura ni descartar el ACK. */
+      if(onlinePending===pending) setTimeout(function(){
+        if(onlinePending===pending && onlineRoomRef===ref) retryOnlineListeners(ref,onlineListenerEpoch);
+      },8000);
     },function(err){
       if(onlinePending!==pending || onlineRoomRef!==ref) return;
       if(onFail) onFail();
       // No repetir automáticamente una jugada antigua. Restaurar los listeners
       // y esperar datos del servidor; esto también funciona al recuperar conexión.
-      enterLobby(); toast(T('online.syncFail',{m:err.message}),3200);
+      onlinePending=null; onlineStats={}; clearSelection(); discardMode=false; discardMarks=[];
+      retryOnlineListeners(ref,onlineListenerEpoch,err); toast(T('online.syncFail',{m:err.message}),3200);
     });
   }
   function settleOnlineWrite(){
     var p=onlinePending, gs=onlineConfirmed;
     if(!p || !p.ack || !onlineRoomFresh || !gs || sameOnlineState(gs,p.base)) return;
-    if(gs.matchId===p.next.matchId && gs.turnCount<=p.next.turnCount &&
+    if(gs.matchId===p.next.matchId && gs.turnCount<=p.next.turnCount && (gs.revision||0)<=p.next.revision &&
       p.owners.some(function(o){
         var ready=o.id===MY_ID?myHandReady:botHandReady[o.id], cards=o.id===MY_ID?myHandCards:botHands[o.id];
         return !ready || !sameOnlineState(cards,o.after);
       })) return;
     onlinePending=null;
+    cancelOnlineRetry();
     if(onlineLatestData) applyOnlineRoomState(onlineLatestData);
   }
 
@@ -3478,9 +3555,9 @@
     if(glovePending()) return;
     if(hostBotScheduledTurn===state.turnCount) return;
     hostBotScheduledTurn = state.turnCount;
-    var expectedTurnCount = state.turnCount, expectedMatchId = state.matchId, expectedRoom = onlineRoomRef;
+    var expectedTurnCount = state.turnCount, expectedMatchId = state.matchId, expectedRoom = onlineRoomRef, expectedEpoch=onlineListenerEpoch;
     setTimeout(function(){
-      if(GAME_MODE!=='online' || !isOnlineHost || !expectedRoom || onlineRoomRef!==expectedRoom || !state || state.over || state.matchId!==expectedMatchId || state.turnCount!==expectedTurnCount) return;
+      if(GAME_MODE!=='online' || !isOnlineHost || !expectedRoom || onlineRoomRef!==expectedRoom || expectedEpoch!==onlineListenerEpoch || !state || state.over || state.matchId!==expectedMatchId || state.turnCount!==expectedTurnCount) return;
       if(onlinePending || !onlineRoomFresh || !botHandReady[currentPlayer().id]){
         hostBotScheduledTurn=-1; return;
       }
@@ -3570,17 +3647,19 @@
     if(!db) return;
     var savedRoom;
     try{savedRoom=localStorage.getItem('anticuerpos_room');}catch(e){return;}
-    if(!savedRoom) return;
+    if(!savedRoom || !/^[A-HJ-NP-Z2-9]{4}$/.test(savedRoom)) return;
     var ref=db.collection('rooms').doc(savedRoom), uid;
     // No modificar la sesión local si el usuario ha iniciado/continuado una partida mientras llega la red.
-    function stillIdle(){return !state&&!onlineRoomRef&&!document.getElementById('screenSetup').hidden;}
+    function stillIdle(){return !state&&!onlineRoomRef&&!onlineJoining&&!document.getElementById('screenSetup').hidden;}
     ensureAuth().then(function(id){
       uid=id; if(!stillIdle())return null;
-      return ref.get();
+      return ref.get({source:'server'});
     }).then(function(snap){
       if(!snap||!stillIdle()||localStorage.getItem('anticuerpos_room')!==savedRoom)return;
       if(!snap.exists){localStorage.removeItem('anticuerpos_room');return;}
-      var data=snap.data(), roster=data.seats||(data.gameState&&data.gameState.players)||[];
+      var data=snap.data();
+      if(data.gameState && !supportedOnlineGame(data.gameState)){onlineHint(T('online.version'),true);return;}
+      var roster=data.seats||(data.gameState&&data.gameState.players)||[];
       if(!roster.some(function(s){return (s.clientId||s.id)===uid;})){localStorage.removeItem('anticuerpos_room');return;}
       MY_ID=uid; onlineRoomCode=savedRoom; onlineRoomRef=ref;
       var savedName=localStorage.getItem('anticuerpos_name');
@@ -3592,6 +3671,9 @@
      en esa misma sala se vuelve a entrar sola, y si estabas en otra, la invitación manda. */
   var invitedCode = applyInvite();
   var savedRoomNow = null; try{ savedRoomNow = localStorage.getItem('anticuerpos_room'); }catch(e){}
-  if(!invitedCode || invitedCode===savedRoomNow) tryAutoRejoin();
+  if(!invitedCode || invitedCode===savedRoomNow){
+    tryAutoRejoin();
+    window.addEventListener('online',tryAutoRejoin);
+  }
 
 })();
