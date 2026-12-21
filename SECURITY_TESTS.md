@@ -30,3 +30,9 @@ El identificador demo y la comprobación FIRESTORE_EMULATOR_HOST evitan ejecutar
 El ranking original recibe récords locales. La validación de formatos, propiedad y límites no prueba que una victoria haya ocurrido. La interfaz lo identifica como no verificado. La colección verifiedRanking queda reservada al futuro backend; ningún cliente puede escribir en ella. No se ha implementado aún el backend autorizado.
 
 Las reglas de Firestore limitan estructura de cartas, identidades, turnos y estado final, y verifican las manos contra el estado de sala after-write. No sustituyen un motor de reglas autorizado: el mazo aún es público para miembros y un cliente alterado puede construir estados aparentemente válidos. Para competitivo real, migrar a acciones validadas por un backend (robar, jugar, descartar, comenzar, vencer) y reservar el mazo e historial completo en documentos privados. Para retos diarios/torre, el backend debe verificar una partida o replay con semilla y versión de reglas registradas; los marcadores locales existentes no deben tratarse como verificados.
+
+## Rendimiento y copias locales
+```sh
+node tests/performance-backup.cjs
+```
+Prueba manual Android/web: cambiar entre Ahorro, Equilibrado y Alta en Ajustes y accesibilidad; comprobar que se mantienen los escenarios elegidos, indicaciones de turno, selección de cartas y marcas de objetivos. Bloquear el móvil y volver a abrir. En Estadísticas > Copia de seguridad, copiar el texto, guardarlo fuera de la aplicación y restaurarlo tras cambiar el progreso. Comprobar la recuperación de la copia anterior. Una copia inválida no debe cambiar los datos. No incluye el estado de una partida en curso, credenciales ni identificadores de salas. Los récords restaurados siguen siendo locales no verificados.
