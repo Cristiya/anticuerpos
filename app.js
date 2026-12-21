@@ -95,6 +95,15 @@
     for(var i=arr.length-1;i>0;i--){ var j=Math.floor(rng()*(i+1)); var t=arr[i]; arr[i]=arr[j]; arr[j]=t; }
     return arr;
   }
+  /* El reto diario usa su propio generador para que la misma secuencia de jugadas
+     produzca la misma partida. Los efectos visuales y el sonido no consumen esta semilla. */
+  function gameRandom(){
+    if(!state || typeof state.randomSeed!=='number') return Math.random();
+    var a = state.randomSeed = (state.randomSeed + 0x6D2B79F5)|0;
+    var t = Math.imul(a^a>>>15, 1|a);
+    t = t^t+Math.imul(t^t>>>7, 61|t);
+    return ((t^t>>>14)>>>0)/4294967296;
+  }
   function buildDeck(rng){
     var deck=[]; var id=0;
     COLORS.forEach(function(c){
@@ -118,13 +127,20 @@
 
   function newPlayer(id, name, isBot){
     var board={}; COLORS.forEach(function(c){ board[c]=null; });
-    return {id:id, name:name, isBot:!!isBot, hand:[], board:board};
+    return {id:id, name:name, isBot:!!isBot, hand:[], board:board, wasInfected:false};
   }
   function me(){ return state.players.find(function(p){ return p.id===MY_ID; }); }
   function currentPlayer(){ return state.players[state.turn]; }
   /* mientras haya víctimas de un Guante de Látex descartando su mano (solo online), nadie juega */
   function glovePending(){ return !!state && !!state.gloveFor && state.gloveFor.length>0; }
-  function isHumanTurn(){ return !!state && !state.over && !glovePending() && currentPlayer().id===MY_ID; }
+  function isHumanTurn(){
+    if(!state || state.over || glovePending() || currentPlayer().id!==MY_ID) return false;
+    if(GAME_MODE==='online'){
+      var p=me(), expected=state.handCounts && state.handCounts[MY_ID];
+      if(!myHandReady || !p || !p.hand || (typeof expected==='number' && p.hand.length!==expected)) return false;
+    }
+    return true;
+  }
   function opponentsOf(p){ return state.players.filter(function(o){ return o.id!==p.id; }); }
 
   /* Barrera: el órgano protegido no puede ser infectado, robado ni cambiado hasta el próximo turno de su dueño.
@@ -147,7 +163,7 @@
   function drawOne(player){
     if(state.deck.length===0){
       if(state.discard.length===0) return false;
-      state.deck = shuffle(state.discard.splice(0));
+      state.deck = shuffle(state.discard.splice(0), gameRandom);
       addLog('deckRecycled');
     }
     player.hand.push(state.deck.pop());
@@ -156,12 +172,12 @@
   /* Las CPU difíciles ven una carta más: roban una extra y se quedan con las 3 mejores. La mano nunca pasa de 3 cartas.
      Siempre en el nivel Difícil (look:1); el modo aventura, la torre y el reto diario fijan su propio look por nivel. */
   function extraLook(p){
-    if(p.hand.length<HAND_SIZE || Math.random()>=botParam(p,'look') || !drawOne(p)) return;
+    if(p.hand.length<HAND_SIZE || gameRandom()>=botParam(p,'look') || !drawOne(p)) return;
     var base = evalFor(p), acts = legalActions(p), worst = null, worstV = 1e9;
     p.hand.forEach(function(card){
       var best = -1e9;
       acts.forEach(function(a){ if(a.card.id===card.id){ var v = simulate(p,a)-base + .68*preference(p,a); if(v>best) best = v; } });
-      if(best<worstV-.001 || (Math.abs(best-worstV)<=.001 && Math.random()<.5)){ worstV = best; worst = card; }
+      if(best<worstV-.001 || (Math.abs(best-worstV)<=.001 && gameRandom()<.5)){ worstV = best; worst = card; }
     });
     if(worst){ p.hand.splice(p.hand.indexOf(worst), 1); state.discard.push(worst); }
   }
@@ -286,9 +302,10 @@
     } else if(card.type==='virus'){
       var owner = state.players.find(function(p){ return p.id===target.playerId; });
       var s2 = owner.board[target.slot];
-      if(s2.status==='healthy'){ s2.status='infected'; addLog('infect', {a:actor.name, ai:actor.id, c:target.slot, o:owner.name, oi:owner.id}); statCount('infections', actor); if(owner.id===MY_ID) gameFlags.hit = true; if(HARD.p2infect) powerDraw(actor, 2); }
+      if(s2.status==='healthy'){ s2.status='infected'; owner.wasInfected=true; addLog('infect', {a:actor.name, ai:actor.id, c:target.slot, o:owner.name, oi:owner.id}); statCount('infections', actor); if(owner.id===MY_ID) gameFlags.hit = true; if(HARD.p2infect) powerDraw(actor, 2); }
       else if(s2.status==='vaccinated'){ s2.status='healthy'; addLog('unvaccinate', {a:actor.name, ai:actor.id, c:target.slot, o:owner.name, oi:owner.id}); powerDraw(actor, 2); }
       else if(s2.status==='infected'){
+        owner.wasInfected=true;
         var rv = advRevive(owner, s2);
         if(rv){ addLog(rv, {a:actor.name, ai:actor.id, c:target.slot, o:owner.name, oi:owner.id}); }
         else {
@@ -307,7 +324,10 @@
     state.discard.push(card);
     if(card.kind==='epidemia'){
       /* en el color elegido, los órganos sanos de toda la mesa se infectan y los protegidos pierden la protección */
-      epidemiaHits(choice.color).forEach(function(x){ x.s.status = x.s.status==='vaccinated' ? 'healthy' : 'infected'; });
+      epidemiaHits(choice.color).forEach(function(x){
+        if(x.s.status==='healthy') x.p.wasInfected=true;
+        x.s.status = x.s.status==='vaccinated' ? 'healthy' : 'infected';
+      });
       addLog('epidemic', {a:actor.name, ai:actor.id, c:choice.color});
       powerDraw(actor, 3);
     } else if(card.kind==='amputacion'){
@@ -351,12 +371,13 @@
     }
   }
   function discardAndRedraw(player, cardIds){
+    var n=0;
     cardIds.forEach(function(id){
       var idx = player.hand.findIndex(function(c){ return c.id===id; });
-      if(idx>-1){ state.discard.push(player.hand[idx]); player.hand.splice(idx,1); }
+      if(idx>-1){ state.discard.push(player.hand[idx]); player.hand.splice(idx,1); n++; }
     });
-    for(var i=0;i<cardIds.length;i++) drawOne(player);
-    addLog('discard', {a:player.name, ai:player.id, n:cardIds.length});
+    for(var i=0;i<n;i++) drawOne(player);
+    if(n) addLog('discard', {a:player.name, ai:player.id, n:n});
   }
   function checkWin(p){ return COLORS.every(function(c){ return p.board[c] && p.board[c].status!=='infected'; }); }
   function checkAnyWin(){
@@ -475,7 +496,7 @@
   function startGameLocal(numBots){
     TUTORIAL = false;
     GAME_MODE = 'local'; MY_ID = 'human'; winShown = false; powerToastShown = false; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = [];
-    botTimer = null;
+    botTimer = null; gameFlags = {hit:false};
     var players = [newPlayer('human',T('you'),false)];
     var roster=shuffle([0,1,2,3]);
     if(firstDoctor>=0) roster.unshift(roster.splice(roster.indexOf(firstDoctor),1)[0]);
@@ -547,7 +568,7 @@
     var lvl = levelOf(bot);
     return lvl==='hard' ? decideHardBot(bot) : decideNormalBot(bot,lvl==='easy');
   }
-  function pickRandom(list){ return list[Math.floor(Math.random()*list.length)]; }
+  function pickRandom(list){ return list[Math.floor(gameRandom()*list.length)]; }
   function legalActions(bot){
     var acts = [];
     bot.hand.forEach(function(card){
@@ -561,7 +582,7 @@
   }
   function randomDiscard(bot, max){
     var n = Math.max(1, Math.min(max, bot.hand.length));
-    var ids = bot.hand.map(function(c){ return c.id; }).sort(function(){ return Math.random()-.5; }).slice(0, n);
+    var ids = shuffle(bot.hand.map(function(c){ return c.id; }), gameRandom).slice(0, n);
     return {type:'discard', cardIds:ids};
   }
   /* pesos de la IA difícil */
@@ -692,14 +713,14 @@
     if(!acts.length) return randomDiscard(bot,easy?2:3);
     var late=state.turnCount>=state.players.length*12;
     var wins=acts.filter(function(a){return tacticalScore(bot,a)>=100;});
-    if(wins.length && (!easy || late || Math.random()<.65)) return pickRandom(wins);
-    if(easy && Math.random()<(late ? .1:.25)) return randomDiscard(bot,2);
-    if(Math.random()<(easy ? .38:botParam(bot,'slip'))) return pickRandom(acts);
+    if(wins.length && (!easy || late || gameRandom()<.65)) return pickRandom(wins);
+    if(easy && gameRandom()<(late ? .1:.25)) return randomDiscard(bot,2);
+    if(gameRandom()<(easy ? .38:botParam(bot,'slip'))) return pickRandom(acts);
     var best=null, value=0;
     acts.forEach(function(a){
       var base=tacticalScore(bot,a);
       if(base<=0) return;
-      var score=base+preference(bot,a)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+Math.random()*(easy?3:botParam(bot,'noise')*.18);
+      var score=base+preference(bot,a)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+gameRandom()*(easy?3:botParam(bot,'noise')*.18);
       if(score>value){best=a;value=score;}
     });
     return best||randomDiscard(bot,2);
@@ -1052,7 +1073,7 @@
       if(GAME_MODE==='online' && humans>=2) STATS.onlineWins++;
     } else { STATS.losses++; STATS.streak = 0; }
     var imm = COLORS.filter(function(c){ var o = winner.board[c]; return o && o.status==='immune'; }).length;
-    var fresh = checkAchievements({won:won, hit:gameFlags.hit, immuneCount:won ? imm : 0});
+    var fresh = checkAchievements({won:won, hit:me().wasInfected!==false, immuneCount:won ? imm : 0});
     saveStats();
     gameFlags = {hit:false};
     return fresh;
@@ -1180,7 +1201,7 @@
       cur.pt = (cur.pt||0)+1;
       if(cur.pt%3===0){
         var h = state.players[0];
-        if(h.hand.length){ state.discard.push(h.hand.splice(Math.floor(Math.random()*h.hand.length), 1)[0]); addLog('purge', {a:cur.name, ai:cur.id}); }
+        if(h.hand.length){ state.discard.push(h.hand.splice(Math.floor(gameRandom()*h.hand.length), 1)[0]); addLog('purge', {a:cur.name, ai:cur.id}); }
       }
     }
   }
@@ -1248,10 +1269,11 @@
     state = {players:[human, rival], deck:buildDeck(prof.daily ? mulberry32(advRun.def.seed) : null), discard:[], turn:prof.daily ? advRun.def.turn : Math.floor(Math.random()*2), turnCount:0, log:[], over:false, winnerId:null,
       difficulty:prof.lv, adv:{mode:advRun.mode, level:n, boss:prof.boss, rules:rules.slice(), perks:d.perks.slice(), used:{}}};
     /* ventajas de partida: órgano inicial (mejora) y cuerpo adelantado del jefe */
-    var free = COLORS.slice().sort(function(){ return Math.random()-.5; });
-    function give(p, color){ p.board[color] = {id:9000+Math.floor(Math.random()*9000), color:color, wild:false, status:'healthy'}; }
+    if(prof.daily) state.randomSeed = hashStr('play-'+advRun.def.key);
+    var free = shuffle(COLORS.slice(), gameRandom);
+    function give(p, color){ p.board[color] = {id:9000+state.players.indexOf(p)*COLORS.length+COLORS.indexOf(color), color:color, wild:false, status:'healthy'}; }
     if(d.perks.indexOf('seed')>-1) give(human, free[0]);
-    if(rules.indexOf('headStart')>-1){ var f2 = COLORS.slice().sort(function(){ return Math.random()-.5; }); give(rival, f2[0]); give(rival, f2[1]); }
+    if(rules.indexOf('headStart')>-1){ var f2 = shuffle(COLORS.slice(), gameRandom); give(rival, f2[0]); give(rival, f2[1]); }
     state.players.forEach(function(p){ if(p.boss && rules.indexOf('armored')>-1) COLORS.forEach(function(c){ if(p.board[c]) p.board[c].status = 'vaccinated'; }); });
     state.players.forEach(function(p){ drawToHand(p); });
     addLog('start');
@@ -2057,8 +2079,13 @@
     document.getElementById('screenGame').appendChild(sheet);
     sheet.querySelectorAll('.opt').forEach(function(btn){
       btn.addEventListener('click', function(){
+        if(!isHumanTurn() || selection.cardId!==card.id) return;
+        var current = me().hand.find(function(c){ return c.id===card.id; });
         var opt = opts[Number(btn.dataset.opt)];
-        playTreatment(me(), card, opt.choice);
+        if(!current || !opt || !getTreatmentOptions(me(),current).some(function(o){ return JSON.stringify(o.choice)===JSON.stringify(opt.choice); })){
+          clearSelection(); render(); toast(T('toast.noTarget')); return;
+        }
+        playTreatment(me(), current, opt.choice);
         clearSelection();
         finishAction();
       });
@@ -2121,7 +2148,7 @@
     if(!isHumanTurn() || selection.cardId===null) return;
     var card = me().hand.find(function(c){ return c.id===selection.cardId; });
     if(!card) return;
-    var valid = (selection.targets||[]).some(function(t){ return t.playerId===ownerId && t.slot===slotColor; });
+    var valid = getValidTargets(me(),card).some(function(t){ return t.playerId===ownerId && t.slot===slotColor; });
     if(!valid) return;
     if(TUTORIAL && !tutSlotOk(ownerId, slotColor)){ toast(T('tut.wrong')); return; }
     playCard(me(), card, {playerId:ownerId, slot:slotColor});
@@ -2722,7 +2749,7 @@
       var botIndex=0;
       var players = seats.map(function(s){
         var board={}; COLORS.forEach(function(c){ board[c]=null; });
-        var player={id:s.clientId, name:s.name, isBot:!!s.isBot, board:board};
+        var player={id:s.clientId, name:s.name, isBot:!!s.isBot, board:board, wasInfected:false};
         if(player.isBot){
           player.persona=botIndex++%4;
           player.avatar=player.persona+1;
@@ -2979,9 +3006,9 @@
     if(glovePending()) return;
     if(hostBotScheduledTurn===state.turnCount) return;
     hostBotScheduledTurn = state.turnCount;
-    var expectedTurnCount = state.turnCount;
+    var expectedTurnCount = state.turnCount, expectedMatchId = state.matchId, expectedRoom = onlineRoomRef;
     setTimeout(function(){
-      if(!state || state.over || state.turnCount!==expectedTurnCount) return;
+      if(GAME_MODE!=='online' || !isOnlineHost || !expectedRoom || onlineRoomRef!==expectedRoom || !state || state.over || state.matchId!==expectedMatchId || state.turnCount!==expectedTurnCount) return;
       attachHands();
       var bot = currentPlayer();
       if(!bot.isBot || !bot.hand) return;
