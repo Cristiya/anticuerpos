@@ -4,12 +4,12 @@ function part(a,b){const start=src.indexOf(a),end=src.indexOf(b,start);assert.ok
 let seed=932;const rng=Object.create(Math);rng.random=()=>((seed=seed*16807%2147483647)/2147483647);
 const ctx={Math:rng,colorLabel:k=>k,T:k=>k,statCount(){},TUTORIAL:false,gameFlags:{hit:false},HAND_SIZE:3,COLORS:['heart','brain','lung','kidney']};
 vm.runInNewContext(part('function shuffle','function logText')+part('function getValidTargets','/* ================= LOCAL MODE')+part('function nextTurnIndex','function beginTurn')+part('function botParam','/* ================= UI STATE')+part('function advRule(','function advTurnHooks'),ctx);
-// Uso: node tests/balance-benchmark.cjs [app.js] [partidas] [offset de semillas] [normal|hard|both] [standard|rotate|no-powers] [jugadores 2-5]
+// Uso: node tests/balance-benchmark.cjs [app.js] [partidas] [offset de semillas] [normal|hard|both] [standard|legacy|rotate|no-powers] [jugadores 2-5]
 const runs=Number(process.argv[3]||120), offset=Number(process.argv[4]||0);
 const levelFilter=process.argv[5]||'both',mode=process.argv[6]||'standard',n=Number(process.argv[7]||4);
 assert.ok(Number.isInteger(offset)&&offset>=0&&offset<=100000);
 assert.ok(['normal','hard','both'].includes(levelFilter));
-assert.ok(['standard','rotate','no-powers'].includes(mode));
+assert.ok(['standard','legacy','rotate','no-powers'].includes(mode));
 assert.ok(Number.isInteger(n)&&n>=2&&n<=5);
 // Controles de diagnóstico exclusivos de este proceso; no se modifican las reglas del juego.
 if(mode==='rotate'){const power=ctx.powerOf;ctx.powerOf=p=>(power(p)+2)%4;}
@@ -20,6 +20,7 @@ for(const level of levelFilter==='both'?['normal','hard']:[levelFilter]){
  for(let i=0;i<runs;i++){
    seed=193+(i+offset)*7919;const ps=ctx.shuffle(n===5?[0,1,2,3,0]:[0,1,2,3]).slice(0,n).map((persona,j)=>Object.assign(ctx.newPlayer('p'+j,'bot',true),{persona}));
    ctx.state={players:ps,deck:ctx.buildDeck(),discard:[],turn:(i+offset)%n,turnCount:0,log:[],difficulty:level};
+   if(mode!=='legacy')ctx.state.powerRules=2;
    ps.forEach(p=>ctx.drawToHand(p));
    for(;ctx.state.turnCount<3000;ctx.state.turnCount++){
      const b=ctx.currentPlayer(),idx=ctx.state.turn;ctx.drawToHand(b);totals[idx]++;

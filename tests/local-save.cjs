@@ -24,10 +24,13 @@ const before=JSON.stringify(ctx.state);
 invalid(b=>b.match.deck.push(b.match.players[0].hand[0]));
 invalid(b=>b.match.deck.pop());
 invalid(b=>b.match.turn=99);
+invalid(b=>b.match.powerRules=99);
 invalid(b=>b.match.players[0].hand[0].type='fake');
 ctx.state=null;ctx.resumeLocalGame();assert.equal(JSON.stringify(ctx.state),before);assert.equal(rendered,1);assert.equal(scheduled,1);
 ctx.state.gameId='other-match';ctx.clearCurrentLocalSave();assert.ok(raw());
 ctx.STATS.rewarded=['local:test-match-local'];ctx.resumeLocalGame();assert.equal(raw(),undefined);ctx.STATS.rewarded=[];
+create();ctx.state.powerRules=2;assert.ok(ctx.persistLocalGame());const versioned=raw();
+ctx.state=null;ctx.resumeLocalGame();assert.equal(ctx.state.powerRules,2);assert.equal(JSON.stringify(ctx.state),JSON.stringify(JSON.parse(versioned).match));
 create('tower');assert.ok(ctx.persistLocalGame());const towerBefore=raw();
 ctx.state=null;ctx.resumeLocalGame();assert.equal(ctx.ADV.tower.lives,3);assert.equal(JSON.stringify(ctx.state),JSON.stringify(JSON.parse(towerBefore).match));
 ctx.ADV.tower.level++;ctx.resumeLocalGame();assert.equal(alerts,1);ctx.ADV.tower.level--;
@@ -40,6 +43,7 @@ let validated=0;
 for(let i=0;i<36;i++){
   const mode=i%3===0?'local':i%3===1?'campaign':'tower';
   create(mode,mode==='local'?1+i%4:1,['easy','normal','hard'][Math.floor(i/3)%3]);
+  if(mode==='local' && i%2===0)ctx.state.powerRules=2;
   ctx.state.players.forEach((p,j)=>p.persona=j%4);
   for(let turn=0;turn<100;turn++){
     const actor=ctx.currentPlayer();ctx.drawToHand(actor);

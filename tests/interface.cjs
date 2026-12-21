@@ -58,7 +58,7 @@ const rivals=Array.from({length:4},(_,i)=>({id:'r'+i,name:'Rival '+i,hand:[],boa
 els.opponents={scrollLeft:0};
 ctx.state.players=[player,...rivals];
 Object.assign(ctx,{currentPlayer:()=>ctx.state.players[ctx.state.turn],opponentsOf:()=>rivals,
-  TUTORIAL:false,avatarHTML:()=>'',moodOf:()=>'',powerOf:()=>0,powerStatus:()=>'',setStatus:s=>ctx.status=s});
+  TUTORIAL:false,avatarHTML:()=>'',moodOf:()=>'',powerOf:()=>0,powerDescription:()=>'',powerStatus:()=>'',setStatus:s=>ctx.status=s});
 for(const [pending,fresh,glove,over,turn,canPlay,mode,status,active] of [
   [false,true,false,false,1,false,'rival','status.other:Rival 0',1],
   [true,true,false,false,1,false,'waiting','status.syncing',0],
@@ -77,6 +77,8 @@ for(const [pending,fresh,glove,over,turn,canPlay,mode,status,active] of [
   assert.equal((els.opponents.markup.match(/aria-current="true"/g)||[]).length,active);
   assert.equal((els.opponents.markup.match(/class="oppcard/g)||[]).length,4);
 }
+for(let idx=0;idx<4;idx++)assert.equal(lang.split("'power."+idx+".balanced':").length-1,2);
+assert.ok(js.includes('powerRules:POWER_RULES_V2'));
 for(const key of ['turn.waiting','turn.syncing','slot.target','hand.scroll'])assert.equal(lang.split("'"+key+"':").length-1,2);
 assert.ok(ids.includes('handScrollHint'));
 assert.ok(css.includes('data-graphics="low"')&&css.includes('backdrop-filter:none!important'));

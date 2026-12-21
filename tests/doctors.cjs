@@ -26,12 +26,63 @@ for(let id=0;id<4;id++){
   assert.equal(ctx.gameFlags.hit,false);assert.equal(JSON.stringify(ctx.state),before);ctx.MY_ID='human';
 }
 assert.deepEqual(picks,[12,11,10,13]);
+// Las habilidades de las partidas v2 cambian sin alterar guardados, Internet o reto diario.
+const cooldowns=[5,5,1,1];
+for(let idx=0;idx<4;idx++){
+  const ps=begin('hard',[0,1,2,3]), actor=ps[idx];
+  ctx.state.powerRules=2;ctx.state.turn=idx;ctx.state.turnCount=20;
+  assert.equal(ctx.usesBalancedPowers(),true);
+  assert.equal(ctx.powerDescription(idx),'power.'+idx+'.balanced');
+  assert.equal(ctx.powerCooldown(idx),cooldowns[idx]);
+  ctx.powerDraw(actor,idx);
+  assert.equal(ctx.state.bonus,true);
+  assert.equal(actor.pwReady,20+4*cooldowns[idx]);
+  assert.equal(ctx.powerAvailable(actor,idx),false);
+  ctx.state.bonus=false;ctx.state.turnCount=actor.pwReady-1;
+  assert.equal(ctx.powerAvailable(actor,idx),false);
+  ctx.state.turnCount++;
+  assert.equal(ctx.powerAvailable(actor,idx),true);
+  for(const other of [0,1,2,3].filter(n=>n!==idx))assert.equal(ctx.powerAvailable(actor,other),false);
+  ctx.GAME_MODE='online';assert.equal(ctx.usesBalancedPowers(),false);assert.equal(ctx.powerCooldown(idx),[2,3,2,0][idx]);ctx.GAME_MODE='local';
+  ctx.state.adv={mode:'daily',rules:[],perks:[],used:{}};assert.equal(ctx.usesBalancedPowers(),false);assert.equal(ctx.powerDescription(idx),'power.'+idx+'.desc');
+  ctx.state.adv=null;ctx.TUTORIAL=true;assert.equal(ctx.powerAvailable(actor,idx),false);ctx.TUTORIAL=false;
+}
+// Las tres especialidades originales conservan sus acciones reales de activación.
+for(const [idx,status] of [[0,'infected'],[1,'healthy'],[2,'healthy']]){
+  const ps=begin('hard',[0,1,2,3]), actor=ps[idx], owner=idx===2?ps[3]:actor;
+  ctx.state.powerRules=2;ctx.state.turn=idx;ctx.state.turnCount=20;
+  organ(owner,'heart',status);
+  const c={id:idx===2?6:9,type:idx===2?'virus':'medicine',color:'heart'};
+  actor.hand=[c];ctx.playCard(actor,c,{playerId:owner.id,slot:'heart'});
+  assert.equal(ctx.state.bonus,true);
+  assert.equal(actor.pwReady,20+4*cooldowns[idx]);
+  assert.equal(owner.board.heart.status,idx===0?'healthy':idx===1?'vaccinated':'infected');
+}
+// Prueba de activaciones reales de los cirujanos, sin acumular turnos durante la recarga.
+for(const version of [undefined,2]){
+  const ps=begin('hard',[0,1,2,3]), surgeon=ps[3];
+  ctx.state.turn=3;ctx.state.powerRules=version;ctx.state.turnCount=20;
+  const regen={id:71,type:'treatment',kind:'regen'}, heart={id:0,type:'organ',color:'heart'};
+  surgeon.hand=[regen];ctx.state.discard=[heart];ctx.playTreatment(surgeon,regen,{color:'heart'});
+  assert.equal(surgeon.board.heart.status,'healthy');assert.equal(!!ctx.state.bonus,version===2);
+  assert.ok(ctx.state.discard.every(c=>c.id!==heart.id));
+  ctx.state.bonus=false;
+  const weaken={id:69,type:'treatment',kind:'inmuno'};organ(ps[0],'brain','immune');
+  surgeon.hand=[weaken];ctx.playTreatment(surgeon,weaken,{playerId:ps[0].id,color:'brain'});
+  assert.equal(ps[0].board.brain.status,'vaccinated');assert.equal(!!ctx.state.bonus,false);
+  ctx.state.turnCount=24;surgeon.hand=[weaken];ctx.playTreatment(surgeon,weaken,{playerId:ps[0].id,color:'brain'});
+  assert.equal(ps[0].board.brain.status,'healthy');assert.equal(!!ctx.state.bonus,version===2);
+  ctx.state.bonus=false;
+  organ(surgeon,'lung','infected');const amput={id:58,type:'treatment',kind:'amputacion'};
+  surgeon.hand=[amput];ctx.playTreatment(surgeon,amput,{color:'lung'});
+  assert.equal(ctx.state.bonus,true);assert.equal(surgeon.board.lung,null);
+}
 console.log('Same hand:',picks);
 for(const level of ['easy','normal','hard']){
  const stats=Array.from({length:4},()=>({wins:0,virus:0,medicine:0,organ:0,treatment:0,discard:0}));
  let total=0,longest=0;
  for(let i=0;i<80;i++){
-   const ps=begin(level,ctx.shuffle([0,1,2,3]));
+   const ps=begin(level,ctx.shuffle([0,1,2,3]));ctx.state.powerRules=2;
    ps.forEach(p=>ctx.drawToHand(p));
    for(;ctx.state.turnCount<3000;ctx.state.turnCount++){
      const b=ctx.currentPlayer(),count=stats[b.persona];ctx.drawToHand(b);

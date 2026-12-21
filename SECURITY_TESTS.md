@@ -92,3 +92,30 @@ Los modos rotate y no-powers son controles exclusivos del proceso de simulación
 El ritmo mejora en ambas muestras (~34% menos turnos en conjunto), pero el desequilibrio entre poderes persiste. En la primera muestra de 600 partidas de la versión anterior, rotar los poderes dos asientos desplazó las victorias a 90 / 61 / 216 / 233; sin poderes fueron 154 / 136 / 144 / 166. No basta para recomendar un cambio de reglas sin comprobar partidas humanas y Firebase. Además se completaron 150 partidas difíciles en cada configuración de 2, 3 y 5 jugadores, y 100 simulaciones con la ruta de IA diaria y semilla fija mantuvieron la misma huella de decisiones que la versión anterior.
 
 Pendiente: comprobar la desaparición del resaltado en navegador, teclado/lector de pantalla, reconexión entre dispositivos con Firebase de pruebas y compilación/ejecución Android. Las métricas son turnos simulados, no tiempos reales ni pruebas de rendimiento en dispositivos.
+
+## Equilibrio de habilidades · reglas de poder v2
+Las partidas libres locales nuevas guardan `powerRules:2` desde su creación. No se convierte una partida en curso: los guardados sin esta propiedad mantienen la lógica original y se rechazan versiones desconocidas. Aventura, torre, reto diario, tutorial y online conservan deliberadamente las reglas anteriores. Las descripciones de ayuda, aviso y rival seleccionan ES/EN según la regla efectiva de la partida. No se han tocado las reglas de Firestore ni el formato de la mano privada.
+
+| Doctor | Recarga anterior | Recarga v2 | Activadores |
+|---|---:|---:|---|
+| Médico de guardia | 2 | 5 | Curar una infección |
+| Inmunólogo | 3 | 5 | Curar, vacunar o inmunizar con Anticuerpos |
+| Virólogo | 2 | 1 | Infectar, destruir o quitar vacuna con virus |
+| Cirujano | 0 | 1 | Epidemia, Anestesia, Campaña; se añaden Inmunosupresor y Regeneración. Amputación conserva su turno extra de carta, sin acumular otro. |
+
+La recarga usa la unidad existente: turnos globales equivalentes al número de asientos por ronda. El motor impide activar un segundo poder durante la misma jugada de bonus. No se modifica la composición del mazo ni las condiciones de victoria.
+
+Muestra final independiente de las usadas para elegir los valores: 600 semillas por nivel y por variante, cuatro bots, estilos barajados y posición inicial rotada. Reproducir desde la raíz:
+```sh
+node tests/balance-benchmark.cjs app.js 600 2000 both legacy
+node tests/balance-benchmark.cjs app.js 600 2000 both standard
+```
+
+| Nivel | Victorias por doctor antes | Victorias por doctor v2 | Diferencia máximo-mínimo |
+|---|---|---|---|
+| Normal | 153 / 188 / 143 / 116 | 127 / 158 / 174 / 141 | 12,0 → 7,8 puntos porcentuales |
+| Difícil | 194 / 225 / 95 / 86 | 175 / 165 / 123 / 137 | 23,2 → 8,7 puntos porcentuales |
+
+Media de turnos normal: 71,67 → 70,69; difícil: 47,43 → 48,50. Con 150 semillas adicionales por formato (las mismas en ambas variantes), la diferencia de victorias en difícil se reduce también en 2, 3 y 5 asientos: 8 → 2, 37 → 20 y 37 → 29 victorias, respectivamente. El formato de cinco asientos sigue necesitando revisión (repite el médico de guardia), y el promedio aumenta de 62,95 a 72,34 turnos. Las simulaciones de bots no representan tasas de victoria humanas.
+
+Las nueve pruebas principales pasan, incluyendo activación, espera y vencimiento de recarga, exclusión de tutorial/online/diario, regeneración/inmunosupresión reales, amputación y guardado v1/v2. Antes de habilitar v2 online se requiere validar las reglas con el emulador de Firestore, impedir que versiones de cliente incompatibles mezclen reglas en una sala y probar reconexión entre dispositivos. No se ha desplegado Firebase ni compilado Android.

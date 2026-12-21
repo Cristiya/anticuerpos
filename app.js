@@ -149,8 +149,16 @@
   /* Ronda de preparación: durante la primera ronda de turnos nadie puede atacar (así quien empieza no es el único con cuerpo que atacar). */
   function graceRound(){ return !TUTORIAL && !!state && (state.turnCount||0) < state.players.length*HARD.grace; }
   function hasBarrier(p){ return COLORS.some(function(c){ return barrierActive(p.board[c]); }); }
-  /* Doctores: cada asiento tiene un poder pasivo (el asiento 5 repite el 1.º). Todos roban 1 carta al cumplir su condición. */
-  var POWERS = 4;
+  /* Doctores: cada asiento tiene un poder pasivo (el asiento 5 repite el 1.º).
+     Las reglas de poder se fijan al crear una partida. Guardados anteriores, aventura,
+     reto diario y online conservan la versión original hasta validar la nueva en red. */
+  var POWERS = 4, POWER_RULES_V2 = 2, BALANCED_POWER_CDS = [5,5,1,1];
+  function usesBalancedPowers(){
+    return !!state && GAME_MODE==='local' && !TUTORIAL && !state.adv && state.powerRules===POWER_RULES_V2;
+  }
+  function powerCooldown(idx){return (usesBalancedPowers()?BALANCED_POWER_CDS:HARD.cds)[idx];}
+  function powerDescription(idx){return T('power.'+idx+(usesBalancedPowers()?'.balanced':'.desc'));}
+
   function powerOf(p){ var i = state.players.indexOf(p); return i<0 ? 0 : i%POWERS; }
   function powerAvailable(actor, idx){
     return !TUTORIAL && !state.bonus && powerOf(actor)===idx && (actor.pwReady||0)<=(state.turnCount||0);
@@ -162,7 +170,7 @@
   }
   function powerDraw(actor, idx){
     if(!powerAvailable(actor,idx))return;
-    actor.pwReady = (state.turnCount||0) + state.players.length*HARD.cds[idx];
+    actor.pwReady = (state.turnCount||0) + state.players.length*powerCooldown(idx);
     state.bonus = true; addLog('power', {a:actor.name, ai:actor.id, pw:idx});
   }
 
@@ -368,6 +376,7 @@
       var s4 = opp4.board[choice.color];
       s4.status = s4.status==='immune' ? 'vaccinated' : 'healthy';
       addLog('weaken', {a:actor.name, ai:actor.id, c:choice.color, o:opp4.name, oi:opp4.id});
+      if(usesBalancedPowers()) powerDraw(actor,3);
     } else if(card.kind==='regen'){
       /* el órgano vuelve del descarte: primero uno de su color, si no un comodín */
       var di = state.discard.findIndex(function(d){ return d.type==='organ' && d.color===choice.color; });
@@ -376,6 +385,7 @@
         var back = state.discard.splice(di,1)[0];
         actor.board[choice.color] = {id: back.id, color: choice.color, wild: back.color==='wild', status:'healthy'};
         addLog('regen', {a:actor.name, ai:actor.id, c:choice.color});
+        if(usesBalancedPowers()) powerDraw(actor,3);
 
       }
     }
@@ -516,7 +526,7 @@
       var id=roster[i], cpu=newPlayer('bot'+i,botNames()[id],true);
       cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
     }
-    state = { gameId:newLocalGameId(), players: players, deck: buildDeck(), discard: [], turn: Math.floor(Math.random()*players.length), turnCount:0, log: [], over: false, winnerId:null, difficulty: difficulty };
+    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, players: players, deck: buildDeck(), discard: [], turn: Math.floor(Math.random()*players.length), turnCount:0, log: [], over: false, winnerId:null, difficulty: difficulty };
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
     showScreen('game');
@@ -2108,7 +2118,7 @@
     if(!powerToastShown && state.log.length<=1 && !state.over && me()){
       powerToastShown = true;
       var pwi = powerOf(me());
-      toast(T('power.mine',{p:T('power.'+pwi+'.name'), d:T('power.'+pwi+'.desc')}), 5200);
+      toast(T('power.mine',{p:T('power.'+pwi+'.name'), d:powerDescription(pwi)}), 5200);
     }
   }
   /* No sustituir nodos si el contenido lógico es idéntico. Conserva el foco,
@@ -2156,7 +2166,7 @@
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
       return '<div class="oppcard'+active+'"'+(active?' aria-current="true"':'')+'>'+
-        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+T('power.'+powerOf(p)+'.desc')+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
+        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+powerDescription(powerOf(p))+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
     }).join('');
@@ -2499,7 +2509,7 @@
       '<li>'+T('help.action')+'</li>'+
       '<li>'+T('help.win')+'</li>'+
       '<li>'+T('help.doctors')+'<ul class="plist">'+[0,1,2,3].map(function(i){
-        return '<li'+(i===powerOf(me()) ? ' class="mine-power"' : '')+'><b>'+T('power.'+i+'.name')+':</b> '+T('power.'+i+'.desc')+(i===powerOf(me())?' <b>· '+escapeHtml(powerStatus(me()))+'</b>':'')+'</li>';
+        return '<li'+(i===powerOf(me()) ? ' class="mine-power"' : '')+'><b>'+T('power.'+i+'.name')+':</b> '+powerDescription(i)+(i===powerOf(me())?' <b>· '+escapeHtml(powerStatus(me()))+'</b>':'')+'</li>';
       }).join('')+'</ul></li>'+
       (state && state.adv ? '<li>'+advInfoHTML()+'</li>' : '')+
       '</ul>'+
@@ -2608,6 +2618,7 @@
       !['easy','normal','hard'].includes(m.difficulty)||!Array.isArray(m.deck)||!Array.isArray(m.discard)||
       !Array.isArray(m.log)||m.log.length>40)fail();
     if(b.mode==='local' && m.adv)fail();
+    if(m.powerRules!==undefined && (m.powerRules!==POWER_RULES_V2 || b.mode!=='local'))fail();
     if(b.mode!=='local' && (!m.adv||m.adv.mode!==b.mode||!integer(m.adv.level,1,1000000000)||
         !Array.isArray(m.adv.rules)||!Array.isArray(m.adv.perks)||!m.adv.used||typeof b.signature!=='string'))fail();
     var legal=Object.create(null), ids=new Set();
