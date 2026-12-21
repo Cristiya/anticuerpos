@@ -179,3 +179,34 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
   .overlay{align-items:flex-start}
   .modal{max-height:calc(100dvh - 22px);padding:14px}
 }
+
+/* Espera de red y objetivos accesibles. */
+.game .turn-indicator[data-turn=waiting]{background:#f9e6ba;color:#513900;border-color:#d6ad57}
+.card:focus-visible,.slot:focus-visible,.rival-style:focus-visible,.modal :focus-visible,.sheet :focus-visible{
+  outline:3px solid var(--accent-strong);outline-offset:2px
+}
+.card .card-title,.card.k-inmuno .card-title,.card.k-regen .card-title,.hand .card .card-title{
+  font-size:clamp(.78rem,2.4vw,.95rem);line-height:1.2;overflow-wrap:anywhere;hyphens:auto
+}
+.card .card-sub,.hand .card .card-sub{overflow-wrap:anywhere}
+html[data-large] .card .card-title,html[data-large] .hand .card .card-title{font-size:.95rem}
+.hand.hand-scroll{justify-content:flex-start;scrollbar-width:thin;scroll-snap-type:x proximity}
+.hand.hand-scroll::-webkit-scrollbar{display:block;height:4px}
+.hand.hand-scroll .card{scroll-snap-align:start;transform:none}
+.hand.hand-scroll .card.selected{transform:translateY(-5px)}
+.hand.hand-scroll .card.marked{transform:translateY(3px)}
+.hand-scroll-hint{font-size:.72rem;color:var(--ink-dim);text-align:center;padding:2px 8px}
+.hand-scroll-hint[hidden]{display:none}
+@media(max-width:480px) and (max-height:740px), (max-width:359px){
+  .game .opponents{gap:5px;padding:5px 8px}
+  .game .oppcard{padding:5px 6px}
+  .game .opphead{margin-bottom:3px}
+  .game .oppslots{gap:3px}
+  .game .oppslots .slot{aspect-ratio:auto;min-height:44px}
+  .game .myboard .myslots{gap:4px}
+  .game .table{padding:5px 10px}
+  .game .actions button{min-height:44px}
+}
+html[data-graphics="low"] :is(.overlay,.topbar,.handbar,.zoom-layer){
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+}

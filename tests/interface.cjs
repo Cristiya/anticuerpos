@@ -36,7 +36,7 @@ assert.ok(css.includes('@media(min-width:850px)'));
 assert.ok(css.includes('max-height:calc(100dvh'));
 function part(a,b){const start=js.indexOf(a),end=js.indexOf(b,start);assert.ok(start>=0&&end>start,a);return js.slice(start,end)}
 const els={myBoard:{},bodyProgress:{dataset:{}},turnIndicator:{dataset:{}}},player={id:'human',name:'You',board:{heart:{status:'healthy'},brain:{status:'infected'},lung:{status:'immune'},kidney:null}};
-const ctx={document:{getElementById:id=>els[id]},state:{over:false},MY_ID:'human',currentPlayer:()=>player,me:()=>player,
+const ctx={GAME_MODE:'local',onlinePending:false,onlineRoomFresh:true,glovePending:()=>false,document:{getElementById:id=>els[id]},state:{over:false},MY_ID:'human',currentPlayer:()=>player,me:()=>player,
   T:(k,p)=>p?k+':'+p.n:k,escapeHtml:s=>s,selection:{cardId:null},isHumanTurn:()=>true,COLORS:['heart','brain','lung','kidney'],
   readyCount:p=>Object.values(p.board).filter(o=>o&&o.status!=='infected').length,
   slotHTML:(p,c)=>c,renderMarkup:(el,markup)=>el.markup=markup};
@@ -45,4 +45,29 @@ ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'mine');
 ctx.renderMyBoard();assert.equal(els.bodyProgress.textContent,'myBody.progress:2');assert.equal(els.bodyProgress.dataset.complete,'false');
 player.board.brain.status='vaccinated';player.board.kidney={status:'healthy'};ctx.renderMyBoard();assert.equal(els.bodyProgress.textContent,'myBody.progress:4');assert.equal(els.bodyProgress.dataset.complete,'true');
 ctx.state.over=true;ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'over');
+ctx.state.over=false;ctx.GAME_MODE='online';ctx.onlinePending=true;
+ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'waiting');assert.equal(els.turnIndicator.markup,'turn.syncing');
+ctx.onlinePending=false;ctx.onlineRoomFresh=false;ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'waiting');
+ctx.onlineRoomFresh=true;ctx.isHumanTurn=()=>false;ctx.renderTopbar();assert.equal(els.turnIndicator.markup,'turn.syncing');
+ctx.glovePending=()=>true;ctx.renderTopbar();assert.equal(els.turnIndicator.markup,'turn.waiting');
+ctx.state.over=true;ctx.onlinePending=true;ctx.renderTopbar();assert.equal(els.turnIndicator.markup,'turn.over');
+ctx.state.over=false;ctx.onlinePending=false;ctx.glovePending=()=>false;player.id='bot';ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'rival');
+for(const key of ['turn.waiting','turn.syncing','slot.target','hand.scroll'])assert.equal(lang.split("'"+key+"':").length-1,2);
+assert.ok(ids.includes('handScrollHint'));
+assert.ok(css.includes('data-graphics="low"')&&css.includes('backdrop-filter:none!important'));
+assert.ok(css.includes('.hand.hand-scroll')&&css.includes('scrollbar-width:thin'));
+const handHint={}, hand={children:[{offsetWidth:104},{offsetWidth:104},{offsetWidth:104},{offsetWidth:104}],clientWidth:320,
+  style:{setProperty:(name,value)=>assert.equal(value,'0px')},classList:{toggle:(name,value)=>{hand.scrolling=value;}}};
+const fitCtx={getComputedStyle:()=>({columnGap:'10px',paddingLeft:'12px',paddingRight:'12px'}),document:{getElementById:()=>handHint}};
+vm.runInNewContext(part('function fitHand','window.addEventListener(\'resize\'',),fitCtx);
+fitCtx.fitHand(hand);assert.equal(hand.scrolling,true);assert.equal(handHint.hidden,false);
+hand.clientWidth=600;fitCtx.fitHand(hand);assert.equal(hand.scrolling,false);assert.equal(handHint.hidden,true);
+hand.children=[];fitCtx.fitHand(hand);assert.equal(hand.scrolling,false);
+const modalCtx={};vm.runInNewContext(part('function modalTabTarget','function installModalAccessibility'),modalCtx);
+const a={},b={},c={};assert.equal(modalCtx.modalTabTarget([a,b,c],c,false),a);
+assert.equal(modalCtx.modalTabTarget([a,b,c],a,true),c);assert.equal(modalCtx.modalTabTarget([a,b,c],b,false),null);
+assert.equal(modalCtx.modalTabTarget([a,b,c],{},false),a);assert.equal(modalCtx.modalTabTarget([a,b,c],{},true),c);
+assert.equal(modalCtx.modalTabTarget([],a,false),null);
+assert.ok(js.includes("modal.setAttribute('aria-modal','true')")&&js.includes('screen.inert=!!modal'));
+assert.ok(js.includes(`aria-pressed="'+!!(opts.selected||opts.marked)`));
 console.log('Contrato de interfaz OK (no es prueba de renderizado)');

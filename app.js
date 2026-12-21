@@ -815,8 +815,8 @@
   function setStatus(msg){ var el=document.getElementById('statusLine'); if(el) el.innerHTML = msg; }
   function updateStatusLine(){
     if(!state) return;
-    if(GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (currentPlayer().id===MY_ID && !isHumanTurn() && !glovePending() && !state.over))){ setStatus(T('status.syncing')); return; }
     if(state.over){ setStatus(T('status.over')); return; }
+    if(GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (currentPlayer().id===MY_ID && !isHumanTurn() && !glovePending()))){ setStatus(T('status.syncing')); return; }
     if(glovePending()){ setStatus(T('status.glove')); return; }
     if(isHumanTurn()) setStatus(T('status.mine'));
     else setStatus(escapeHtml(T('status.other',{n:currentPlayer().name})));
@@ -910,7 +910,7 @@
     var fan = opts.rot!==undefined ? ';--rot:'+opts.rot+'deg;--dy:'+opts.dy+'px' : '';
     if(v) styleAttr = ' style="--card-color:var('+v+')'+fan+'"';
     else if(fan) styleAttr = ' style="'+fan.slice(1)+'"';
-    return '<button class="'+cls.join(' ')+'" data-card-id="'+card.id+'"'+styleAttr+' aria-label="'+cardTitle(card)+'. '+cardSub(card)+'">'+
+    return '<button type="button" class="'+cls.join(' ')+'" data-card-id="'+card.id+'"'+styleAttr+' aria-pressed="'+!!(opts.selected||opts.marked)+'" aria-label="'+escapeHtml(cardTitle(card)+'. '+cardSub(card))+'">'+
       (card.type!=='treatment' && CB_MARK[card.color] ? '<span class="cb-mark" aria-hidden="true">'+CB_MARK[card.color]+'</span>' : '')+
       '<div class="card-head"><div class="card-top">'+cardIconHTML(card)+'</div><span class="card-kind">'+typeLabel(card.type)+'</span></div>'+
       '<div class="card-title">'+cardTitle(card)+'</div>'+
@@ -955,8 +955,8 @@
     if(s && s.status==='immune') badge = '<div class="badge immune-badge">'+SHIELD_ICON+'</div>';
     if(s && s.status==='vaccinated') badge = '<div class="badge immune-badge vaccine-badge">'+SHIELD_OUTLINE+'</div>';
     if(barrierActive(s)){ cls.push('barrier'); badge += '<div class="badge barrier-badge">'+BARRIER_ICON+'</div>'; }
-    var label = colorLabel(color) + (s ? ' · '+statusLabel(s.status) : '');
-    return '<button class="'+cls.join(' ')+'" data-owner="'+owner.id+'" data-slot="'+color+'"'+styleAttr+' aria-label="'+escapeHtml(owner.name)+': '+label+'">'+
+    var label = colorLabel(color) + (s ? ' · '+statusLabel(s.status) : '') + (opts.targetable?' · '+T('slot.target'):'');
+    return '<button type="button" class="'+cls.join(' ')+'" data-owner="'+owner.id+'" data-slot="'+color+'"'+styleAttr+' aria-label="'+escapeHtml(owner.name+': '+label)+'">'+
       '<span class="cb-mark" aria-hidden="true">'+CB_MARK[color]+'</span>'+
       '<div class="slot-icon">'+icon+'</div>'+badge+
       '<div class="slot-label">'+colorLabel(color)+'</div>'+
@@ -1892,13 +1892,13 @@
   function fxDone(el, anim){ anim.onfinish = anim.oncancel = function(){ el.remove(); }; }
   /* copia flotante de una carta (a partir de su HTML) colocada sobre un rectángulo de la pantalla */
   function cardGhost(html, rect){
-    var g = document.createElement('div'); g.className = 'fly-real';
+    var g = document.createElement('div'); g.className = 'fly-real'; g.setAttribute('aria-hidden','true');
     g.style.cssText = 'left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px;height:'+rect.height+'px';
     g.innerHTML = html;
     var c = g.firstElementChild;
     if(c){
       c.classList.remove('selected','marked','enter','tut-hl');
-      c.removeAttribute('data-card-id');
+      c.removeAttribute('data-card-id'); c.tabIndex=-1; c.setAttribute('aria-hidden','true');
       c.style.cssText += ';transform:none;margin:0;width:100%;height:100%;min-height:0;';
     }
     fxLayer.appendChild(g);
@@ -2063,7 +2063,8 @@
     if(!state) return;
     var before = reduceMotion || !canFx || document.hidden ? {} : handRects();
     /* aviso sonoro cuando pasa a ser tu turno */
-    if(state.turnCount!==lastTurnSound){
+    var turnReady=!state.over && !glovePending() && (GAME_MODE!=='online' || (!onlinePending && onlineRoomFresh && (currentPlayer().id!==MY_ID || isHumanTurn())));
+    if(state.turnCount!==lastTurnSound && turnReady){
       lastTurnSound = state.turnCount;
       if(state.log.length>1 && !state.over && !glovePending() && !TUTORIAL){
         var cp0 = currentPlayer(), lg0 = state.log[0], isPow = lg0 && typeof lg0==='object' && lg0.k==='power';
@@ -2098,13 +2099,28 @@
      los efectos en curso y evita que un latido online reconstruya todo el tablero. */
   function renderMarkup(el, html){
     if(el._acMarkup===html) return false;
-    el.innerHTML=html; el._acMarkup=html; return true;
+    var focused=document.activeElement, key=null;
+    if(focused && el.contains(focused)){
+      if(focused.hasAttribute('data-slot')) key=['data-owner',focused.getAttribute('data-owner'),'data-slot',focused.getAttribute('data-slot')];
+      else if(focused.hasAttribute('data-rival')) key=['data-rival',focused.getAttribute('data-rival')];
+    }
+    el.innerHTML=html; el._acMarkup=html;
+    if(key){
+      var restored=Array.from(el.querySelectorAll('button')).find(function(c){
+        return c.getAttribute(key[0])===key[1] && (key.length===2 || c.getAttribute(key[2])===key[3]);
+      });
+      if(restored) restored.focus({preventScroll:true});
+    }
+    return true;
   }
   function renderTopbar(){
     var t = document.getElementById('turnIndicator');
     var p = currentPlayer();
-    t.dataset.turn=state.over?'over':p.id===MY_ID?'mine':'rival';
-    renderMarkup(t,state.over ? T('turn.over') : (p.id===MY_ID ? T('turn.you') : T('turn.of',{n:escapeHtml(p.name)})));
+    var syncing=GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (p.id===MY_ID && !isHumanTurn() && !glovePending()));
+    var waiting=syncing || glovePending() || (p.id===MY_ID && !isHumanTurn());
+    var mode=state.over?'over':waiting?'waiting':p.id===MY_ID?'mine':'rival';
+    t.dataset.turn=mode;
+    renderMarkup(t,mode==='over'?T('turn.over'):mode==='waiting'?T(syncing?'turn.syncing':'turn.waiting'):mode==='mine'?T('turn.you'):T('turn.of',{n:escapeHtml(p.name)}));
   }
   function renderOpponents(){
     var el = document.getElementById('opponents');
@@ -2156,6 +2172,8 @@
     if(el._acHandKey===handKey && me().hand.every(function(c){return seenCardIds[c.id];})) return;
     el._acHandKey=handKey;
     var n = me().hand.length, step = n<=3 ? 3 : (n<=5 ? 2.2 : 1.4);   /* la mano se abre en abanico */
+    var focused=el.contains(document.activeElement)?document.activeElement.getAttribute('data-card-id'):null;
+    var scrollLeft=el.scrollLeft;
     el.innerHTML = me().hand.map(function(card, i){
       var selected = selection.cardId===card.id;
       var marked = discardMarks.indexOf(card.id)>-1;
@@ -2165,23 +2183,26 @@
       return cardHTML(card, {selected:selected, marked:marked, enter:enter, rot:(off*step).toFixed(1), dy:(off*off*1.6).toFixed(1)});
     }).join('');
     fitHand(el);
+    el.scrollLeft=scrollLeft;
+    if(focused!==null){
+      var restored=Array.from(el.children).find(function(c){return c.getAttribute('data-card-id')===focused;}) || el.firstElementChild;
+      if(restored) restored.focus({preventScroll:true});
+    }
     flyInNewCards(el);
   }
-  /* con 4 o mas cartas la mano no cabe en la fila: se solapan lo justo (queda a la vista la franja izquierda de cada una,
-     con su icono y titulo) para que se vean todas sin desplazarse. Con 3 cartas no hace nada. */
+  /* Si no caben, se desplaza la mano sin ocultar títulos ni descripciones. */
   function fitHand(el){
-    var cards = el.children, n = cards.length;
+    var cards=el.children, n=cards.length, cs=getComputedStyle(el);
+    var gap=parseFloat(cs.columnGap)||0;
+    var avail=el.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+    var width=Array.from(cards).reduce(function(sum,c){return sum+c.offsetWidth;},0);
+    var scroll=n>0 && width+Math.max(0,n-1)*gap+8>avail;
     el.style.setProperty('--hand-ov','0px');
-    if(n<2) return;
-    var cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 10;
-    var avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (n>3 ? 8 : 0);   /* margen: las cartas de los extremos van inclinadas */
-    var w = cards[0].offsetWidth;
-    var need = n*w + (n-1)*gap;
-    if(!w || need<=avail) return;
-    var ov = Math.min((need-avail)/(n-1), w-44);   /* siempre quedan 44 px de cada carta a la vista */
-    el.style.setProperty('--hand-ov', ov.toFixed(1)+'px');
+    el.classList.toggle('hand-scroll',scroll);
+    var hint=document.getElementById('handScrollHint');
+    if(hint) hint.hidden=!scroll;
   }
-  window.addEventListener('resize', function(){ var h = document.getElementById('hand'); if(h && h.children.length) fitHand(h); });
+  window.addEventListener('resize', function(){var h=document.getElementById('hand');if(h) fitHand(h);});
   /* las cartas recién robadas vuelan desde el mazo hasta la mano (una copia flotante: la mano recorta lo que se sale) */
   function flyInNewCards(handEl){
     var enters = handEl.querySelectorAll('.card.enter'), pile = document.getElementById('drawPile');
@@ -2189,7 +2210,7 @@
     var pr = pile.getBoundingClientRect(), k = 0;
     if(!pr.width) return;
     Array.prototype.forEach.call(enters, function(c){
-      var r = c.getBoundingClientRect(); if(!r.width) return;
+      var r = c.getBoundingClientRect(); if(!r.width || c===document.activeElement) return;
       var w = c.offsetWidth, h = c.offsetHeight, cx = r.left+r.width/2, cy = r.top+r.height/2;
       c.style.visibility = 'hidden';
       var g = cardGhost(c.outerHTML, {left:cx-w/2, top:cy-h/2, width:w, height:h});
@@ -2272,7 +2293,8 @@
     var opts = getTreatmentOptions(me(), card);
     var sheet = document.createElement('div');
     sheet.className='sheet'; sheet.id='sheetEl';
-    var body = '<h3>'+treatmentTitle(card.kind)+'</h3>';
+    sheet.setAttribute('role','region'); sheet.setAttribute('aria-labelledby','sheetTitle');
+    var body = '<h3 id="sheetTitle">'+treatmentTitle(card.kind)+'</h3>';
     if(!opts.length){
       body += '<div class="empty">'+T('sheet.empty')+'</div>';
     } else {
@@ -2294,7 +2316,8 @@
         finishAction();
       });
     });
-    document.getElementById('sheetCancel').addEventListener('click', function(){ clearSelection(); render(); });
+    document.getElementById('sheetCancel').addEventListener('click', function(){ clearSelection(); render(); var c=document.querySelector('#hand [data-card-id="'+card.id+'"]'); if(c) c.focus(); });
+    sheet.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();document.getElementById('sheetCancel').click();}});
   }
 
   /* ================= MODE-AWARE ACTION COMMIT ================= */
@@ -2374,9 +2397,10 @@
     var z = document.createElement('div'); z.id = 'zoomLayer'; z.className = 'zoom-layer';
     z.innerHTML = '<div class="zoom-box">'+cardHTML(card, {})+'</div>'+(help ? '<div class="zoom-help">'+help+'</div>' : '')+'<div class="zoom-hint">'+T('zoom.hint')+'</div>';
     document.body.appendChild(z);
+    z.setAttribute('aria-hidden','true');
     var box = z.firstChild, c = box.firstElementChild, S = Math.min(2.1, (window.innerWidth-48)/c.offsetWidth);
     box.style.cssText = 'width:'+Math.round(c.offsetWidth*S)+'px;height:'+Math.round(c.offsetHeight*S)+'px';
-    c.removeAttribute('data-card-id');
+    c.removeAttribute('data-card-id'); c.tabIndex=-1; c.setAttribute('aria-hidden','true');
     c.style.cssText += ';position:absolute;left:50%;top:0;margin:0;transition:none;transform-origin:50% 0;transform:translateX(-50%) scale('+S.toFixed(2)+')';
     zoomShown = true;
     Sfx.play('tap');
@@ -2400,6 +2424,10 @@
   document.getElementById('hand').addEventListener('click', function(e){
     var c = e.target.closest('.card'); if(!c) return;
     handleCardTap(Number(c.dataset.cardId));
+    if(e.detail===0 && selection.cardId===Number(c.dataset.cardId)){
+      var target=document.querySelector('#sheetEl .opt, #sheetEl .cancel') || document.querySelector('#screenGame .slot.targetable');
+      if(target) target.focus();
+    }
   });
   document.getElementById('myBoard').addEventListener('click', function(e){
     var s = e.target.closest('.slot'); if(!s) return;
@@ -3440,6 +3468,70 @@
       pushOnlineState([bot]);
     }, 900);
   }
+
+  /* Diálogos: etiqueta, foco inicial, ciclo de Tab y retorno al control de origen. */
+  function modalTabTarget(items, active, backwards){
+    if(!items.length) return null;
+    var i=items.indexOf(active);
+    if(i<0) return backwards?items[items.length-1]:items[0];
+    if(backwards && i===0) return items[items.length-1];
+    if(!backwards && i===items.length-1) return items[0];
+    return null;
+  }
+  function installModalAccessibility(){
+    var root=document.getElementById('overlayRoot');
+    var screens=Array.from(document.querySelectorAll('#app > .screen'));
+    var modal=null, opener=null, lastTrigger=null;
+    var focusSelector='button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]';
+    function visible(el){return el && el.isConnected && !el.disabled && el.getClientRects().length>0;}
+    function screenControl(el){return screens.some(function(screen){return screen.contains(el);});}
+    function focusables(el){return Array.from(el.querySelectorAll(focusSelector)).filter(function(c){return visible(c)&&c.tabIndex>=0;});}
+    document.addEventListener('focusin',function(e){if(!modal && screenControl(e.target)) lastTrigger=e.target;});
+    document.addEventListener('click',function(e){
+      var c=e.target.closest('button, a[href], input, select, textarea');
+      if(!modal && c && screenControl(c)) lastTrigger=c;
+    },true);
+    function sync(){
+      var next=root.querySelector('.overlay .modal');
+      if(next===modal) return;
+      if(next && !modal) opener=screenControl(document.activeElement)?document.activeElement:lastTrigger;
+      modal=next;
+      screens.forEach(function(screen){screen.inert=!!modal;});
+      if(!modal){
+        if(!visible(document.activeElement) || !screenControl(document.activeElement)){
+          var fallback=screens.find(function(screen){return !screen.hidden && visible(screen);});
+          var target=visible(opener)?opener:fallback && focusables(fallback)[0];
+          if(target) target.focus({preventScroll:true});
+        }
+        opener=null;
+        return;
+      }
+      modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
+      var heading=modal.querySelector('h2,h3');
+      if(heading && !modal.hasAttribute('aria-labelledby')){
+        if(!heading.id) heading.id='ac-dialog-heading';
+        modal.setAttribute('aria-labelledby',heading.id);
+      }
+      modal.tabIndex=-1;
+      if(!modal.contains(document.activeElement)){
+        if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+        else modal.focus({preventScroll:true});
+      }
+    }
+    new MutationObserver(sync).observe(root,{childList:true});
+    document.addEventListener('keydown',function(e){
+      if(!modal || !modal.isConnected || e.defaultPrevented) return;
+      if(e.key==='Tab'){
+        var items=focusables(modal), target=modalTabTarget(items,document.activeElement,e.shiftKey);
+        if(target || !items.length){e.preventDefault();(target||modal).focus();}
+      }else if(e.key==='Escape'){
+        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#backupClose');
+        if(close){e.preventDefault();close.click();}
+      }
+    });
+    sync();
+  }
+  installModalAccessibility();
 
   /* ================= AUTO-REJOIN ================= */
   function tryAutoRejoin(){

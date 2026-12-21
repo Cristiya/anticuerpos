@@ -146,6 +146,7 @@
 
       /* partida */
       'turn.of': 'Turno de <b>{n}</b>', 'turn.you': '<b>Tu turno</b>', 'turn.over': 'Partida terminada',
+      'turn.waiting': 'Esperando…', 'turn.syncing': 'Sincronizando…', 'slot.target': 'Objetivo válido', 'hand.scroll': 'Desliza para ver todas las cartas ↔',
       'help.aria': 'Reglas y opciones',
       'myBody': 'Tu cuerpo', 'myBody.progress': '{n}/4 sanos', 'loading': 'Cargando…',
       'btn.discard': 'Descartar y robar', 'btn.discardConfirm': 'Confirmar descarte ({n})',
@@ -422,6 +423,7 @@
       'badge.host': 'Host', 'badge.bot': 'CPU',
 
       'turn.of': '<b>{n}</b>’s turn', 'turn.you': '<b>Your turn</b>', 'turn.over': 'Game over',
+      'turn.waiting': 'Waiting…', 'turn.syncing': 'Syncing…', 'slot.target': 'Valid target', 'hand.scroll': 'Scroll to see all cards ↔',
       'help.aria': 'Rules and options',
       'myBody': 'Your body', 'myBody.progress': '{n}/4 healthy', 'loading': 'Loading…',
       'btn.discard': 'Discard & draw', 'btn.discardConfirm': 'Confirm discard ({n})',

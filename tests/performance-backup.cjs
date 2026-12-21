@@ -3,7 +3,7 @@ const src=fs.readFileSync('app.js','utf8');
 function part(a,b){const start=src.indexOf(a),end=src.indexOf(b,start);assert.ok(start>=0&&end>start,a);return src.slice(start,end)}
 let data=new Map(), failKey=null;
 const storage={getItem:k=>data.has(k)?data.get(k):null,setItem:(k,v)=>{if(k===failKey){failKey=null;throw Error('quota')}data.set(k,v)},removeItem:k=>data.delete(k)};
-const ctx={localStorage:storage,PERKS:['seed','hand','first_immune','first_protect','second_wind','first_heal'],CAMP:Array(10).fill({}),ACHIEVEMENTS:[{id:'first_win'}],tutDone:()=>storage.getItem('anticuerpos_tut')==='1',COLORS:['heart','brain','lung','kidney']};
+const ctx={document:{activeElement:null},localStorage:storage,PERKS:['seed','hand','first_immune','first_protect','second_wind','first_heal'],CAMP:Array(10).fill({}),ACHIEVEMENTS:[{id:'first_win'}],tutDone:()=>storage.getItem('anticuerpos_tut')==='1',COLORS:['heart','brain','lung','kidney']};
 vm.runInNewContext(part('var STAT_DEFAULT','  function statCount(')+part('  function makeProgressBackup','  function showBackupPanel')+part('  function simulationState','  function simulate(')+part('  function renderMarkup','  function renderTopbar'),ctx);
 ctx.STATS.xp=200;ctx.STATS.mat='lagoon';ctx.STATS.rewarded=['PRIVATE-ROOM:100'];ctx.STATS.ach.first_win=Date.now();
 ctx.ADV={camp:{level:4,perks:['hand']},tower:{level:5,lives:2,perks:['seed']},campDone:false,bosses:1,towerRecord:4,campBest:3};
@@ -26,4 +26,8 @@ const copy=ctx.simulationState(state);copy.players[0].board.heart.status='infect
 assert.equal(state.players[0].board.heart.status,'healthy');assert.equal(state.players[0].hand.length,1);assert.equal(state.deck.length,1);assert.equal(state.adv.used.protect,undefined);assert.equal(state.discard.length,0);assert.equal(state.log.length,0);
 let writes=0,el={set innerHTML(v){writes++}};
 assert.equal(ctx.renderMarkup(el,'<b>1</b>'),true);assert.equal(ctx.renderMarkup(el,'<b>1</b>'),false);assert.equal(ctx.renderMarkup(el,'<b>2</b>'),true);assert.equal(writes,2);
+const focused={hasAttribute:k=>k==='data-slot',getAttribute:k=>k==='data-slot'?'heart':k==='data-owner'?'human':null}, restored={getAttribute:focused.getAttribute,focus:()=>{restored.called=true}};
+ctx.document.activeElement=focused;
+const board={contains:c=>c===focused,querySelectorAll:()=>[restored]};
+assert.equal(ctx.renderMarkup(board,'<button>changed</button>'),true);assert.equal(restored.called,true);
 console.log('Rendimiento y copias OK');
