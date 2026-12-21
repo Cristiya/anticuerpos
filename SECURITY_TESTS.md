@@ -51,3 +51,11 @@ node tests/balance-benchmark.cjs
 Prueba táctica: valora el turno extra solo si se activa, comprueba objetivos de anestesia, evita epidemias que perjudican claramente al propio jugador, prioriza una victoria inmediata y no cuenta dos veces los virus descartados. Comprueba también que una simulación no cambia la partida. El benchmark usa 120 partidas por dificultad (normal y difícil), cuatro asientos, mismo conjunto de semillas y perfiles mezclados. Opcionalmente acepta como primer argumento una copia anterior de app.js para comparar.
 
 Muestra difícil (120 partidas): antes, 72,11 turnos de media y 504 máximo; después, 70,23 y 272 máximo. Victorias por asiento (poder): antes 39/47/23/11; después 41/45/22/12. Es una muestra de IA contra IA, no una prueba de equilibrio definitivo. No se modifican composición del mazo, requisitos de los poderes ni recargas, y el reto diario conserva la IA anterior para no alterar su resultado con la misma semilla. Prueba manual: abrir Ayuda en distintos turnos y comprobar disponibilidad de la habilidad propia; ratón sobre el nombre del rival para ver su poder. Comprobar partida difícil con 1–4 rivales y que el reto diario conserva su comportamiento.
+
+## Identidad visual y contrato de interfaz
+```sh
+node tests/interface.cjs
+```
+Verifica IDs únicos, controles existentes, estados aria-pressed, traducciones ES/EN, inclusión de interface.css en el service worker y actualización de los indicadores del cuerpo y turno. No es una prueba de captura/renderizado.
+
+Revisión manual pendiente en navegador y Android: 320×568, 390×844, 768×1024, 1280×720 y horizontal; temas claro/oscuro y tamaño de texto grande. Abrir portada, selector de rivales, ayuda, estadísticas, accesibilidad, tapetes, aventura, torre, reto diario, clasificación y victoria; confirmar que los diálogos largos se desplazan, los textos no quedan cortados, se conservan los estados de cartas y la navegación por teclado funciona. Probar partida con cuatro rivales y reanudarla; verificar que el contador de órganos sanos y el indicador de turno siguen coherentes. Crear/unirse a una sala en Firebase de pruebas y verificar el lobby. Una vez instalada la PWA, comprobar que interface.css está disponible sin conexión.
