@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="interface.css">
 </head>
 <body>
 <div id="app">
@@ -37,6 +38,58 @@
     </header>
 
     <button id="btnProgress" class="xp-row"></button>
+    <div class="setup-controls">
+    <div class="mode-group">
+      <div class="field-label" id="modeSelectLabel" data-i18n="mode.label">Modo de juego</div>
+      <div class="segmented" id="modeSelect" role="group" aria-labelledby="modeSelectLabel">
+        <button data-mode="local" class="active" aria-pressed="true"><span data-i18n="mode.local">Este dispositivo</span><small data-i18n="mode.local.sub">Hasta 4 bots</small></button>
+        <button data-mode="online" aria-pressed="false"><span data-i18n="mode.online">Online</span><small data-i18n="mode.online.sub">Con amigos</small></button>
+      </div>
+    </div>
+
+    <div id="localOptions">
+      <div id="resumePanel" class="resume-panel" hidden>
+        <span id="resumeDetails"></span>
+        <button class="btn-primary" id="btnResume" data-i18n="resume.continue">Continuar partida</button>
+        <button class="btn-text" id="btnDiscardSave" data-i18n="resume.discard">Descartar partida guardada</button>
+      </div>
+      <div class="field-label" id="oppSelectLabel" data-i18n="opp.label">Rivales (bots)</div>
+      <div class="segmented" id="oppSelect" role="group" aria-labelledby="oppSelectLabel">
+        <button data-n="1" class="active" aria-pressed="true">1<small data-i18n="opp.1">Duelo</small></button>
+        <button data-n="2" aria-pressed="false">2<small data-i18n="opp.2">Trío</small></button>
+        <button data-n="3" aria-pressed="false">3<small data-i18n="opp.3">Caos</small></button>
+        <button data-n="4" aria-pressed="false">4<small data-i18n="opp.4">Máximo</small></button>
+      </div>
+      <div class="field-label" id="diffSelectLabel" data-i18n="diff.label">Dificultad</div>
+      <div class="segmented" id="diffSelect" role="group" aria-labelledby="diffSelectLabel">
+        <button data-d="easy" aria-pressed="false"><span data-i18n="diff.easy">Fácil</span><small data-i18n="diff.easy.sub">Se despista</small></button>
+        <button data-d="normal" class="active" aria-pressed="true"><span data-i18n="diff.normal">Normal</span><small data-i18n="diff.normal.sub">Equilibrado</small></button>
+        <button data-d="hard" aria-pressed="false"><span data-i18n="diff.hard">Difícil</span><small data-i18n="diff.hard.sub">Calcula</small></button>
+      </div>
+      <button type="button" class="pick-doctor" id="pickDoctor" aria-haspopup="dialog"></button>
+      <button class="btn-primary" id="btnStartLocal" data-i18n="btn.start">Empezar partida</button>
+      <div class="side-modes">
+      <button class="btn-secondary btn-adventure" id="btnAdventure" data-i18n="btn.adventure">Modo aventura</button>
+      <button class="btn-secondary btn-daily" id="btnDaily" data-i18n="btn.daily">Reto diario</button>
+      </div>
+      <button class="btn-secondary btn-tutorial" id="btnTutorial" data-i18n="btn.tutorial">Aprender a jugar (1 min)</button>
+    </div>
+
+    <div id="onlineOptions" hidden>
+      <label class="field-label" for="nameInput" data-i18n="name.label">Tu nombre</label>
+      <input class="text-input" id="nameInput" maxlength="16" placeholder="Ej. Marta" data-i18n-ph="name.ph" autocomplete="off">
+      <div class="online-actions">
+        <button class="btn-primary" id="btnCreateRoom" data-i18n="btn.create">Crear sala</button>
+        <button class="btn-secondary" id="btnShowJoin" aria-expanded="false" aria-controls="joinRow" data-i18n="btn.join">Unirse a una sala</button>
+      </div>
+      <div id="joinRow" hidden>
+        <input class="text-input code-input" id="codeInput" data-i18n-aria="code.ph" aria-label="Código" maxlength="4" placeholder="CÓDIGO" data-i18n-ph="code.ph" autocomplete="off">
+        <button class="btn-primary" id="btnJoinRoom" data-i18n="btn.enter">Entrar a la sala</button>
+      </div>
+      <p class="hint" id="onlineHint"></p>
+    </div>
+    </div>
+
     <details class="rules-card">
       <summary data-i18n="rules.title">Cómo se juega</summary>
       <ul>
@@ -48,56 +101,6 @@
       </ul>
     </details>
 
-    <div>
-      <div class="field-label" style="margin-bottom:8px;" data-i18n="mode.label">Modo de juego</div>
-      <div class="segmented" id="modeSelect">
-        <button data-mode="local" class="active"><span data-i18n="mode.local">Este dispositivo</span><small data-i18n="mode.local.sub">Hasta 4 bots</small></button>
-        <button data-mode="online"><span data-i18n="mode.online">Online</span><small data-i18n="mode.online.sub">Con amigos</small></button>
-      </div>
-    </div>
-
-    <div id="localOptions">
-      <div class="field-label" style="margin-bottom:8px;" data-i18n="opp.label">Rivales (bots)</div>
-      <div class="segmented" id="oppSelect">
-        <button data-n="1" class="active">1<small data-i18n="opp.1">Duelo</small></button>
-        <button data-n="2">2<small data-i18n="opp.2">Trío</small></button>
-        <button data-n="3">3<small data-i18n="opp.3">Caos</small></button>
-        <button data-n="4">4<small data-i18n="opp.4">Máximo</small></button>
-      </div>
-      <div class="field-label" style="margin:14px 0 8px;" data-i18n="diff.label">Dificultad</div>
-      <div class="segmented" id="diffSelect">
-        <button data-d="easy"><span data-i18n="diff.easy">Fácil</span><small data-i18n="diff.easy.sub">Se despista</small></button>
-        <button data-d="normal" class="active"><span data-i18n="diff.normal">Normal</span><small data-i18n="diff.normal.sub">Equilibrado</small></button>
-        <button data-d="hard"><span data-i18n="diff.hard">Difícil</span><small data-i18n="diff.hard.sub">Calcula</small></button>
-      </div>
-      <button type="button" class="pick-doctor" id="pickDoctor" aria-haspopup="dialog"></button>
-      <div id="resumePanel" class="resume-panel" hidden>
-        <span id="resumeDetails"></span>
-        <button class="btn-primary" id="btnResume" data-i18n="resume.continue">Continuar partida</button>
-        <button class="btn-text" id="btnDiscardSave" data-i18n="resume.discard">Descartar partida guardada</button>
-      </div>
-      <button class="btn-primary" id="btnStartLocal" style="width:100%;margin-top:16px;" data-i18n="btn.start">Empezar partida</button>
-      <div class="side-modes">
-      <button class="btn-secondary btn-adventure" id="btnAdventure" data-i18n="btn.adventure" style="margin-top:10px;">Modo aventura</button>
-      <button class="btn-secondary btn-daily" id="btnDaily" data-i18n="btn.daily" style="margin-top:10px;">Reto diario</button>
-      </div>
-      <button class="btn-secondary btn-tutorial" id="btnTutorial" data-i18n="btn.tutorial" style="margin-top:10px;">Aprender a jugar (1 min)</button>
-    </div>
-
-    <div id="onlineOptions" hidden>
-      <div class="field-label" style="margin-bottom:8px;" data-i18n="name.label">Tu nombre</div>
-      <input class="text-input" id="nameInput" maxlength="16" placeholder="Ej. Marta" data-i18n-ph="name.ph" autocomplete="off">
-      <div class="online-actions">
-        <button class="btn-primary" id="btnCreateRoom" data-i18n="btn.create">Crear sala</button>
-        <button class="btn-secondary" id="btnShowJoin" data-i18n="btn.join">Unirse a una sala</button>
-      </div>
-      <div id="joinRow" hidden style="margin-top:10px;">
-        <input class="text-input code-input" id="codeInput" maxlength="4" placeholder="CÓDIGO" data-i18n-ph="code.ph" autocomplete="off">
-        <button class="btn-primary" id="btnJoinRoom" style="width:100%;" data-i18n="btn.enter">Entrar a la sala</button>
-      </div>
-      <p class="hint" id="onlineHint"></p>
-    </div>
-
     <div class="mini-actions">
       <button class="btn-text" id="btnStats" data-i18n="btn.stats">Estadísticas y logros</button>
       <button class="btn-text" id="btnA11y" data-i18n="btn.a11y">Accesibilidad</button>
@@ -107,17 +110,18 @@
   <!-- ================= LOBBY SCREEN ================= -->
   <section class="screen lobby" id="screenLobby" hidden>
     <div class="lobby-inner">
+      <h1 class="lobby-heading" data-i18n="lobby.title">Sala online</h1>
       <div class="field-label" data-i18n="lobby.code">Código de sala</div>
       <div class="room-code mono" id="roomCodeDisplay">····</div>
       <p class="hint" data-i18n="lobby.share">Comparte este código con tus amigos para que se unan desde su móvil.</p>
       <button class="btn-secondary btn-share" id="btnShare" data-i18n="btn.share">Compartir enlace</button>
       <div class="seats" id="seatsList"></div>
       <div class="lobby-actions" id="lobbyHostActions">
-        <div class="field-label" data-i18n="diff.lobby">Dificultad de las CPU</div>
-        <div class="segmented" id="lobbyDiff">
-          <button data-d="easy"><span data-i18n="diff.easy">Fácil</span></button>
-          <button data-d="normal" class="active"><span data-i18n="diff.normal">Normal</span></button>
-          <button data-d="hard"><span data-i18n="diff.hard">Difícil</span></button>
+        <div class="field-label" id="lobbyDiffLabel" data-i18n="diff.lobby">Dificultad de las CPU</div>
+        <div class="segmented" id="lobbyDiff" role="group" aria-labelledby="lobbyDiffLabel">
+          <button data-d="easy" aria-pressed="false"><span data-i18n="diff.easy">Fácil</span></button>
+          <button data-d="normal" class="active" aria-pressed="true"><span data-i18n="diff.normal">Normal</span></button>
+          <button data-d="hard" aria-pressed="false"><span data-i18n="diff.hard">Difícil</span></button>
         </div>
         <button class="btn-secondary" id="btnAddBot" data-i18n="btn.addBot">Añadir CPU</button>
         <button class="btn-primary" id="btnStartOnline" data-i18n="btn.start">Empezar partida</button>
@@ -146,7 +150,7 @@
     </div>
 
     <div class="myboard">
-      <div class="rowlabel" data-i18n="myBody">Tu cuerpo</div>
+      <div class="rowlabel"><span data-i18n="myBody">Tu cuerpo</span><span id="bodyProgress" class="body-progress" aria-live="off"></span></div>
       <div class="myslots" id="myBoard"></div>
     </div>
 
