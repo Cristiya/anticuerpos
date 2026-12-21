@@ -36,3 +36,9 @@ Las reglas de Firestore limitan estructura de cartas, identidades, turnos y esta
 node tests/performance-backup.cjs
 ```
 Prueba manual Android/web: cambiar entre Ahorro, Equilibrado y Alta en Ajustes y accesibilidad; comprobar que se mantienen los escenarios elegidos, indicaciones de turno, selección de cartas y marcas de objetivos. Bloquear el móvil y volver a abrir. En Estadísticas > Copia de seguridad, copiar el texto, guardarlo fuera de la aplicación y restaurarlo tras cambiar el progreso. Comprobar la recuperación de la copia anterior. Una copia inválida no debe cambiar los datos. No incluye el estado de una partida en curso, credenciales ni identificadores de salas. Los récords restaurados siguen siendo locales no verificados.
+
+## Guardado de partidas locales
+```sh
+node tests/local-save.cjs
+```
+Prueba manual: iniciar una partida local, campaña o torre; jugar varias cartas, cerrar la aplicación o elegir Ayuda > Guardar y salir. Volver a abrir y seleccionar Continuar partida. Comprobar turno, mano, mazo, órganos, ventajas y vidas. Repetir durante un turno CPU. Probar cancelar/reemplazar la partida, finalizarla y comprobar que el botón desaparece. Solo se conserva una partida local; el reto diario y tutorial no se guardan, online conserva su reingreso independiente. No se incluye la partida en la copia de estadísticas.
