@@ -40,7 +40,7 @@ const ctx={GAME_MODE:'local',onlinePending:false,onlineRoomFresh:true,glovePendi
   T:(k,p)=>p?k+':'+p.n:k,escapeHtml:s=>s,selection:{cardId:null},isHumanTurn:()=>true,COLORS:['heart','brain','lung','kidney'],
   readyCount:p=>Object.values(p.board).filter(o=>o&&o.status!=='infected').length,
   slotHTML:(p,c)=>c,renderMarkup:(el,markup)=>el.markup=markup};
-vm.runInNewContext(part('function renderTopbar','function renderOpponents')+part('function renderMyBoard','function renderHand'),ctx);
+vm.runInNewContext(part('function turnPresentation','function renderPiles')+part('function updateStatusLine','var lastLogShown')+part('function renderMyBoard','function renderHand'),ctx);
 ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'mine');
 ctx.renderMyBoard();assert.equal(els.bodyProgress.textContent,'myBody.progress:2');assert.equal(els.bodyProgress.dataset.complete,'false');
 player.board.brain.status='vaccinated';player.board.kidney={status:'healthy'};ctx.renderMyBoard();assert.equal(els.bodyProgress.textContent,'myBody.progress:4');assert.equal(els.bodyProgress.dataset.complete,'true');
@@ -52,6 +52,31 @@ ctx.onlineRoomFresh=true;ctx.isHumanTurn=()=>false;ctx.renderTopbar();assert.equ
 ctx.glovePending=()=>true;ctx.renderTopbar();assert.equal(els.turnIndicator.markup,'turn.waiting');
 ctx.state.over=true;ctx.onlinePending=true;ctx.renderTopbar();assert.equal(els.turnIndicator.markup,'turn.over');
 ctx.state.over=false;ctx.onlinePending=false;ctx.glovePending=()=>false;player.id='bot';ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'rival');
+// El encabezado, indicador de estado y tarjeta del rival no deben contradecirse.
+player.id='human';
+const rivals=Array.from({length:4},(_,i)=>({id:'r'+i,name:'Rival '+i,hand:[],board:{}}));
+els.opponents={scrollLeft:0};
+ctx.state.players=[player,...rivals];
+Object.assign(ctx,{currentPlayer:()=>ctx.state.players[ctx.state.turn],opponentsOf:()=>rivals,
+  TUTORIAL:false,avatarHTML:()=>'',moodOf:()=>'',powerOf:()=>0,powerStatus:()=>'',setStatus:s=>ctx.status=s});
+for(const [pending,fresh,glove,over,turn,canPlay,mode,status,active] of [
+  [false,true,false,false,1,false,'rival','status.other:Rival 0',1],
+  [true,true,false,false,1,false,'waiting','status.syncing',0],
+  [false,false,false,false,1,false,'waiting','status.syncing',0],
+  [false,true,true,false,1,false,'waiting','status.glove',0],
+  [true,false,false,true,1,false,'over','status.over',0],
+  [false,true,false,false,0,false,'waiting','status.syncing',0],
+  [false,true,false,false,0,true,'mine','status.mine',0],
+  [false,true,false,false,4,false,'rival','status.other:Rival 3',1]
+]){
+  Object.assign(ctx,{onlinePending:pending,onlineRoomFresh:fresh,glovePending:()=>glove,isHumanTurn:()=>canPlay});
+  Object.assign(ctx.state,{over,turn});
+  ctx.renderTopbar();ctx.renderOpponents();ctx.updateStatusLine();
+  assert.equal(els.turnIndicator.dataset.turn,mode);assert.equal(ctx.status,status);
+  assert.equal((els.opponents.markup.match(/oppcard active/g)||[]).length,active);
+  assert.equal((els.opponents.markup.match(/aria-current="true"/g)||[]).length,active);
+  assert.equal((els.opponents.markup.match(/class="oppcard/g)||[]).length,4);
+}
 for(const key of ['turn.waiting','turn.syncing','slot.target','hand.scroll'])assert.equal(lang.split("'"+key+"':").length-1,2);
 assert.ok(ids.includes('handScrollHint'));
 assert.ok(css.includes('data-graphics="low"')&&css.includes('backdrop-filter:none!important'));

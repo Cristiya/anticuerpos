@@ -690,11 +690,21 @@
   }
   function balancedActionScore(bot,a,base){
     var v=simulate(bot,a)-base+.68*preference(bot,a);
-    // Las partidas largas deben progresar: construir y curar gana peso frente a ataques repetitivos.
-    if(state.turnCount>=state.players.length*12){
-      if(a.card.type==='organ'||a.card.kind==='regen')v+=.6;
-      if(a.card.type==='medicine'&&bot.board[a.target.slot].status==='infected')v+=.6;
+    var c=a.card, target=state.players.find(function(p){return p.id===a.target.playerId;});
+    var progress=c.type==='organ'||c.kind==='regen'||(c.type==='medicine'&&bot.board[a.target.slot].status==='infected');
+    var threat=opponentsOf(bot).some(function(p){return readyCount(p)>=3;});
+    // Construir el cuerpo propio da una ruta de victoria, especialmente si nadie está a punto de ganar.
+    if(progress) v+=threat?.35:1.6;
+    // Virólogo y cirujano obtienen turnos extra con ataques/tratamientos: que también consoliden su cuerpo.
+    if(powerOf(bot)>=2){
+      if(progress) v+=threat?.5:2.5;
+      if(c.type==='medicine'&&!progress) v+=threat?.4:1.7;
+      if(c.kind==='campana') v+=threat?.5:1.2;
     }
+    // No gastar un turno atacando a un rival rezagado si hay una ruta mejor hacia la victoria.
+    if(target&&target!==bot&&readyCount(target)<3&&(c.type==='virus'||c.kind==='anestesia'||c.kind==='inmuno')) v-=threat?1.0:2.2;
+    if(!threat&&!progress&&c.type==='treatment'&&c.kind!=='adrenalina')v-=.4;
+    if(state.turnCount>=state.players.length*12 && progress) v+=1.2;
     return v;
   }
   function cardValues(bot){
@@ -815,10 +825,11 @@
   function setStatus(msg){ var el=document.getElementById('statusLine'); if(el) el.innerHTML = msg; }
   function updateStatusLine(){
     if(!state) return;
-    if(state.over){ setStatus(T('status.over')); return; }
-    if(GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (currentPlayer().id===MY_ID && !isHumanTurn() && !glovePending()))){ setStatus(T('status.syncing')); return; }
-    if(glovePending()){ setStatus(T('status.glove')); return; }
-    if(isHumanTurn()) setStatus(T('status.mine'));
+    var info=turnPresentation();
+    if(info.mode==='over'){ setStatus(T('status.over')); return; }
+    if(info.syncing){ setStatus(T('status.syncing')); return; }
+    if(info.mode==='waiting'){ setStatus(T('status.glove')); return; }
+    if(info.mode==='mine') setStatus(T('status.mine'));
     else setStatus(escapeHtml(T('status.other',{n:currentPlayer().name})));
   }
   var lastLogShown = null;
@@ -2063,7 +2074,12 @@
     if(!state) return;
     var before = reduceMotion || !canFx || document.hidden ? {} : handRects();
     /* aviso sonoro cuando pasa a ser tu turno */
-    var turnReady=!state.over && !glovePending() && (GAME_MODE!=='online' || (!onlinePending && onlineRoomFresh && (currentPlayer().id!==MY_ID || isHumanTurn())));
+    var turnMode=turnPresentation().mode, turnReady=turnMode==='mine'||turnMode==='rival';
+    if(!turnReady){
+      var banner=document.getElementById('turnBanner'), glow=document.getElementById('edgeGlow');
+      if(banner && !banner.hidden){clearTimeout(banner._h);banner.hidden=true;}
+      if(glow && glow.getAnimations) glow.getAnimations().forEach(function(a){a.cancel();});
+    }
     if(state.turnCount!==lastTurnSound && turnReady){
       lastTurnSound = state.turnCount;
       if(state.log.length>1 && !state.over && !glovePending() && !TUTORIAL){
@@ -2113,21 +2129,25 @@
     }
     return true;
   }
+  /* Una única fuente para los indicadores de turno, también durante reconexiones. */
+  function turnPresentation(){
+    if(state.over) return {mode:'over', syncing:false};
+    var p=currentPlayer(), glove=glovePending(), mine=p.id===MY_ID;
+    var syncing=GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (mine && !isHumanTurn() && !glove));
+    return {mode:syncing || glove || (mine && !isHumanTurn())?'waiting':mine?'mine':'rival', syncing:syncing};
+  }
   function renderTopbar(){
-    var t = document.getElementById('turnIndicator');
-    var p = currentPlayer();
-    var syncing=GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (p.id===MY_ID && !isHumanTurn() && !glovePending()));
-    var waiting=syncing || glovePending() || (p.id===MY_ID && !isHumanTurn());
-    var mode=state.over?'over':waiting?'waiting':p.id===MY_ID?'mine':'rival';
-    t.dataset.turn=mode;
-    renderMarkup(t,mode==='over'?T('turn.over'):mode==='waiting'?T(syncing?'turn.syncing':'turn.waiting'):mode==='mine'?T('turn.you'):T('turn.of',{n:escapeHtml(p.name)}));
+    var t=document.getElementById('turnIndicator'), p=currentPlayer(), info=turnPresentation();
+    t.dataset.turn=info.mode;
+    renderMarkup(t,info.mode==='over'?T('turn.over'):info.mode==='waiting'?T(info.syncing?'turn.syncing':'turn.waiting'):info.mode==='mine'?T('turn.you'):T('turn.of',{n:escapeHtml(p.name)}));
   }
   function renderOpponents(){
     var el = document.getElementById('opponents');
     var scrollLeft = el.scrollLeft;   /* evita que la lista salte al inicio al re-renderizar */
     var targets = (selection.cardId!==null && isHumanTurn()) ? selection.targets||[] : [];
+    var rivalActive=turnPresentation().mode==='rival' ? currentPlayer() : null;
     var markup = opponentsOf(me()).map(function(p){
-      var active = state.turn === state.players.indexOf(p) ? ' active' : '';
+      var active = p===rivalActive ? ' active' : '';
       var slots = COLORS.map(function(c){
         var targetable = targets.some(function(t){ return t.playerId===p.id && t.slot===c; });
         return slotHTML(p, c, {targetable:targetable});
@@ -2135,7 +2155,7 @@
       var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'" aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+T('ai.style.'+profileId(p))+' ›</button>' : '';
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
-      return '<div class="oppcard'+active+'">'+
+      return '<div class="oppcard'+active+'"'+(active?' aria-current="true"':'')+'>'+
         '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+T('power.'+powerOf(p)+'.desc')+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';

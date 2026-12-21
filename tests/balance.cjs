@@ -34,5 +34,11 @@ assert.equal(ctx.decideBotAction(b).target.playerId,ps[1].id);
 ps=setup();b=ps[3];organ(b,'heart');organ(b,'brain');organ(b,'lung');
 b.hand=[{id:112,type:'organ',color:'kidney'},{id:113,type:'treatment',kind:'anestesia'}];
 assert.equal(ctx.decideBotAction(b).card.id,112);
+// El virólogo no debe encadenar ataques inútiles si puede completar su propio cuerpo.
+ps=setup();b=ps[2];ctx.state.turn=2;organ(ps[0],'heart');
+b.hand=[{id:114,type:'organ',color:'lung'},{id:115,type:'virus',color:'heart'}];
+assert.equal(ctx.decideBotAction(b).card.id,114);
+organ(ps[0],'brain');organ(ps[0],'kidney');
+assert.equal(ctx.decideBotAction(b).card.id,115,'un rival a un órgano de ganar requiere respuesta');
 ctx.state.adv={mode:'daily',rules:[],perks:[],used:{}};assert.equal(ctx.balancedAI(),false);
 console.log('Equilibrio táctico OK');

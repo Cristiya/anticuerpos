@@ -64,3 +64,31 @@ Revisión posterior: la lista de recursos de `android-app/build.ps1` incluye `in
 
 ## Apartado 3: accesibilidad, sincronización y móviles
 El contrato de interfaz comprueba los estados de espera de red/guante, fin de partida, desbordamiento de mano y ciclo de Tab, así como traducciones y regla de ahorro de desenfoque. Verificación manual: con 4 rivales y manos de 3–5 cartas, comprobar desplazamiento completo en 320×568 y 390×844; selección y descarte sin solapamiento; Tab/Mayús+Tab y Escape en ventanas; retorno de foco al cerrar; selección de cartas/objetivos con teclado; lector de pantalla en ES/EN; pérdida y recuperación de red, mano privada pendiente y fin de partida; modo bajo sin desenfoques. No equivale a una prueba real de navegador, lector de pantalla, Firebase o Android.
+
+## Indicadores de turno y ritmo de la IA difícil
+
+- El estado visual se centraliza en `turnPresentation()`. El encabezado, el texto de estado, el resaltado del rival y los avisos transitorios siguen la misma decisión. La tarjeta del rival solo tiene `aria-current` cuando su turno está activo; no durante la espera de red, el guante o el fin de partida.
+- El contrato de interfaz reproduce ocho transiciones, con cuatro rivales, incluida la recuperación de red y la mano privada pendiente. Se comprueba el HTML generado, no un navegador real.
+- La IA difícil prioriza completar y proteger el cuerpo propio, especialmente con los poderes del virólogo y del cirujano. Penaliza los ataques a rivales rezagados, mantiene la respuesta a amenazas inmediatas y aumenta la prioridad de progresar tras 12 rondas. No cambian el mazo, los poderes, las recargas, las reglas de Firestore ni el algoritmo del reto diario.
+
+Simulación reproducible (cuatro bots, sin tiempos de interfaz ni acceso a Firebase):
+
+```sh
+node tests/balance-benchmark.cjs app.js 600 0 hard
+node tests/balance-benchmark.cjs app.js 600 600 hard
+node tests/balance-benchmark.cjs app.js 600 0 hard rotate
+node tests/balance-benchmark.cjs app.js 600 0 hard no-powers
+node tests/balance-benchmark.cjs app.js 150 0 hard standard 5
+```
+
+Los modos rotate y no-powers son controles exclusivos del proceso de simulación. La comparación con el commit 5e15527 (1.200 semillas iguales; dos muestras independientes de 600) da:
+
+| Métrica en difícil | Anterior | Ajustada |
+|---|---:|---:|
+| Media de turnos | 67,86 | 44,71 |
+| Máximo observado | 442 | 226 |
+| Victorias por asiento | 435 / 408 / 193 / 164 | 423 / 398 / 224 / 155 |
+
+El ritmo mejora en ambas muestras (~34% menos turnos en conjunto), pero el desequilibrio entre poderes persiste. En la primera muestra de 600 partidas de la versión anterior, rotar los poderes dos asientos desplazó las victorias a 90 / 61 / 216 / 233; sin poderes fueron 154 / 136 / 144 / 166. No basta para recomendar un cambio de reglas sin comprobar partidas humanas y Firebase. Además se completaron 150 partidas difíciles en cada configuración de 2, 3 y 5 jugadores, y 100 simulaciones con la ruta de IA diaria y semilla fija mantuvieron la misma huella de decisiones que la versión anterior.
+
+Pendiente: comprobar la desaparición del resaltado en navegador, teclado/lector de pantalla, reconexión entre dispositivos con Firebase de pruebas y compilación/ejecución Android. Las métricas son turnos simulados, no tiempos reales ni pruebas de rendimiento en dispositivos.
