@@ -5,6 +5,23 @@ assert.equal(ids.length,new Set(ids).size,'Duplicated element ID');
 for(const id of ['screenSetup','screenLobby','screenGame','modeSelect','localOptions','onlineOptions','oppSelect','diffSelect','lobbyDiff','pickDoctor','resumePanel','btnResume','btnDiscardSave','btnStartLocal','btnAdventure','btnDaily','btnTutorial','btnStats','btnA11y','myBoard','bodyProgress','turnIndicator'])assert.ok(ids.includes(id),id);
 assert.ok(html.indexOf('styles.css')<html.indexOf('interface.css'));
 assert.ok(sw.includes("'./interface.css'"));
+const androidBuild=fs.readFileSync('android-app/build.ps1','utf8');
+const copyList=androidBuild.match(/foreach \(\$f in ([^\n]+)\) \{ Copy-Item -Path \(Join-Path \$repo \$f\)/);
+assert.ok(copyList,'No se encontró la lista de recursos Android');
+for(const asset of [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m=>m[1])){
+  assert.ok(copyList[1].includes("'"+asset+"'"),asset+' no se copia al APK/AAB');
+}
+function rgb(h){return h.match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));}
+function mix(a,b,x){return a.map((n,i)=>n*x+b[i]*(1-x));}
+function luminance(a){return a.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);}
+const styleSource=fs.readFileSync('styles.css','utf8');
+assert.ok(styleSource.includes('--tone:color-mix(in srgb,var(--card-color) 76%,#102641)'));
+assert.ok(css.includes('background:color-mix(in srgb,var(--tone) 65%,#102641)'));
+for(const match of styleSource.matchAll(/--c-(?:heart|brain|lung|kidney):#([0-9a-f]{6})/gi)){
+  const tone=mix(rgb(match[1]),rgb('102641'),.76);
+  const label=mix(tone,rgb('102641'),.65);
+  assert.ok(1.05/(luminance(label)+.05)>=4.5,'Bajo contraste en #'+match[1]);
+}
 assert.ok(html.indexOf('id="resumePanel"')<html.indexOf('id="oppSelect"'));
 for(const group of ['modeSelect','oppSelect','diffSelect','lobbyDiff']){
   const block=html.slice(html.indexOf('id="'+group+'"'));
