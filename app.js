@@ -460,7 +460,7 @@
   }
   function tutAction(act){
     if(act==='start'){ TUT.started = true; render(); }
-    else if(act==='play'){ TUTORIAL = false; clearTimeout(botTimer); startGameLocal(1); }
+    else if(act==='play'){ TUTORIAL = false; clearTimeout(botTimer); if(!startGameLocal(1)){ state=null; goToSetup(); } }
     else if(act==='exit'){ TUTORIAL = false; clearTimeout(botTimer); state = null; goToSetup(); }
   }
   document.getElementById('coach').addEventListener('click', function(e){
@@ -494,6 +494,8 @@
   }
 
   function startGameLocal(numBots){
+    if(!replaceLocalSave()) return false;
+    advRun=null;
     TUTORIAL = false;
     GAME_MODE = 'local'; MY_ID = 'human'; winShown = false; powerToastShown = false; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = [];
     botTimer = null; gameFlags = {hit:false};
@@ -504,11 +506,12 @@
       var id=roster[i], cpu=newPlayer('bot'+i,botNames()[id],true);
       cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
     }
-    state = { players: players, deck: buildDeck(), discard: [], turn: Math.floor(Math.random()*players.length), turnCount:0, log: [], over: false, winnerId:null, difficulty: difficulty };
+    state = { gameId:newLocalGameId(), players: players, deck: buildDeck(), discard: [], turn: Math.floor(Math.random()*players.length), turnCount:0, log: [], over: false, winnerId:null, difficulty: difficulty };
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
     showScreen('game');
     beginTurn();
+    return true;
   }
   /* siguiente jugador; quien está anestesiado pierde su turno (una sola vez) */
   function nextTurnIndex(){
@@ -524,14 +527,20 @@
     var p = currentPlayer();
     if(!(TUTORIAL && p.isBot)) drawToHand(p);   /* en el tutorial el rival no roba: el guion es fijo */
     clearSelection();
+    if(canSaveLocal()) persistLocalGame();
     render();
-    if(state.over) return;
-    if(p.isBot){
-      var mySession = state;
-      botTimer = setTimeout(function(){ if(state===mySession && !state.over) runBotTurn(p); }, 850);
-    }
+    scheduleLocalBot();
   }
   var botTimer = null;
+  function scheduleLocalBot(){
+    clearTimeout(botTimer); botTimer=null;
+    if(GAME_MODE!=='local'||!state||state.over||document.hidden||document.getElementById('screenGame').hidden) return;
+    var p=currentPlayer(), session=state, turn=state.turnCount;
+    if(p.isBot) botTimer=setTimeout(function(){
+      botTimer=null;
+      if(state===session&&!state.over&&state.turnCount===turn&&!document.hidden) runBotTurn(p);
+    },850);
+  }
   function advanceTurn(){
     if(state.adv) advTurnHooks();
     /* poder de doctor: el mismo jugador vuelve a jugar (turnCount sube para que robe y se reprogramen las CPU) */
@@ -1098,7 +1107,7 @@
   function recordGame(winner){
     if(TUTORIAL || !me()) return [];
     var won = winner.id===MY_ID, humans = state.players.filter(function(p){ return !p.isBot; }).length, pw = powerOf(me());
-    var key=GAME_MODE==='online' ? onlineRoomCode+':'+(state.matchId || [state.turnCount,state.winnerId,JSON.stringify(state.log[0])].join(':')) : null;
+    var key=GAME_MODE==='online' ? onlineRoomCode+':'+(state.matchId || [state.turnCount,state.winnerId,JSON.stringify(state.log[0])].join(':')) : (state.gameId?'local:'+state.gameId:null);
     if(!awardMatch(key, won)) return [];
     refreshProgress();
     STATS.games++; STATS.doctor[pw]++;
@@ -1274,7 +1283,9 @@
     Array.prototype.forEach.call(root.querySelectorAll('[data-adv-reset]'), function(b){
       b.addEventListener('click', function(){
         if(!window.confirm(T('adv.restartConfirm'))) return;
-        if(b.getAttribute('data-adv-reset')==='campaign') ADV.camp = {level:1, perks:[]}; else ADV.tower = {level:1, lives:3, perks:[]};
+        var mode=b.getAttribute('data-adv-reset'), saved=readLocalSave();
+        if(saved && saved.mode===mode && !removeLocalSave()){toast(T('resume.storageError'));return;}
+        if(mode==='campaign') ADV.camp = {level:1, perks:[]}; else ADV.tower = {level:1, lives:3, perks:[]};
         saveAdv(); openAdvMenu();
       });
     });
@@ -1293,10 +1304,11 @@
       (rules.length ? '<h4>'+T(prof.daily ? 'daily.rules' : 'adv.bossRules')+'</h4><ul class="adv-list">'+advRulesHTML(rules)+'</ul>' : '')+
       '<h4>'+T('adv.yourPerks')+'</h4><ul class="adv-list">'+advPerksHTML(d.perks)+'</ul>'+
       '<button id="advGo">'+T('adv.start')+'</button><button class="modal-sound" id="advExit">'+T('adv.exit')+'</button></div></div>';
-    document.getElementById('advGo').addEventListener('click', function(){ root.innerHTML = ''; startAdvMatch(); });
+    document.getElementById('advGo').addEventListener('click', function(){ if(startAdvMatch()) root.innerHTML = ''; });
     document.getElementById('advExit').addEventListener('click', function(){ root.innerHTML = ''; advRun = null; goToSetup(); });
   }
   function startAdvMatch(){
+    if(advRun.mode!=='daily' && !replaceLocalSave()) return false;
     var d = advData(), n = d.level, prof = advProfile(advRun.mode, n), rules = advRulesOf(prof);
     TUTORIAL = false; GAME_MODE = 'local'; MY_ID = 'human';
     winShown = false; powerToastShown = true; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = []; botTimer = null;
@@ -1307,7 +1319,7 @@
     rival.level = prof.lv; rival.ai = {slip:prof.slip, look:prof.look, noise:prof.noise};
     if(prof.daily){ rival.boss = 'daily'; rival.bossAvatar = advRun.def.avatar; }
     else if(prof.boss){ rival.boss = prof.boss; rival.bossAvatar = BOSSES[prof.boss].avatar; } else rival.avatar = n;
-    state = {players:[human, rival], deck:buildDeck(prof.daily ? mulberry32(advRun.def.seed) : null), discard:[], turn:prof.daily ? advRun.def.turn : Math.floor(Math.random()*2), turnCount:0, log:[], over:false, winnerId:null,
+    state = {gameId:newLocalGameId(),players:[human, rival], deck:buildDeck(prof.daily ? mulberry32(advRun.def.seed) : null), discard:[], turn:prof.daily ? advRun.def.turn : Math.floor(Math.random()*2), turnCount:0, log:[], over:false, winnerId:null,
       difficulty:prof.lv, adv:{mode:advRun.mode, level:n, boss:prof.boss, rules:rules.slice(), perks:d.perks.slice(), used:{}}};
     /* ventajas de partida: órgano inicial (mejora) y cuerpo adelantado del jefe */
     if(prof.daily) state.randomSeed = hashStr('play-'+advRun.def.key);
@@ -1320,6 +1332,7 @@
     addLog('start');
     showScreen('game');
     beginTurn();
+    return true;
   }
   /* abandonar una partida de aventura a medias cuenta como derrota en la torre */
   function advAbandon(){
@@ -2382,14 +2395,21 @@
       (state && state.adv ? '<li>'+advInfoHTML()+'</li>' : '')+
       '</ul>'+
       '<button id="helpClose">'+T('help.close')+'</button>'+
-      '<button id="helpSound" class="modal-sound"></button>'+
+      '<button id="helpSound" class="modal-sound"></button>'+(canSaveLocal()?'<button id="helpSaveExit" class="modal-sound">'+T('resume.saveExit')+'</button>':'')+
       '<button id="helpLeave" class="modal-secondary">'+T('help.leave')+'</button>'+
       '</div></div>';
     refreshSoundUI();
     document.getElementById('helpSound').addEventListener('click', function(){ Sfx.set(!Sfx.isOn()); });
     document.getElementById('helpClose').addEventListener('click', function(){ root.innerHTML=''; });
+    var saveExit=document.getElementById('helpSaveExit');
+    if(saveExit) saveExit.addEventListener('click',function(){
+      if(!persistLocalGame()){ window.alert(T('resume.storageError')); return; }
+      clearTimeout(botTimer); botTimer=null; clearSelection(); discardMode=false; discardMarks=[];
+      root.innerHTML=''; state=null; advRun=null; goToSetup();
+    });
     document.getElementById('helpLeave').addEventListener('click', function(){
       if(!window.confirm(T('help.leaveConfirm'))) return;
+      if(canSaveLocal() && !clearCurrentLocalSave()){window.alert(T('resume.storageError'));return;}
       root.innerHTML='';
       if(state && state.adv && !state.over) advAbandon();
       clearTimeout(botTimer);
@@ -2411,6 +2431,7 @@
     var previousXP=STATS.xp;
     var fresh = recordGame(winner);   /* estadísticas y logros de esta partida */
     var advBlock = (state.adv && advRun) ? (advRun.mode==='daily' ? dailyEndBlock(iWon) : advEndBlock(iWon)) : null;   /* aventura: progreso, mejoras y vidas */
+    if(GAME_MODE==='local' && state.gameId) clearCurrentLocalSave();
     var achHTML = fresh.length ? '<div class="ach-new">'+fresh.map(function(id){ return '<span>★ '+T('ach.'+id+'.name')+'</span>'; }).join('')+'</div>' : '';
     var msg = iWon ? T('win.meMsg') : escapeHtml(T('win.otherMsg',{n:winner.name}));
     /* el cuerpo completo del ganador, órgano a órgano; el escudo marca los inmunes */
@@ -2453,6 +2474,112 @@
     });
   }
 
+  /* ================= Guardado de partidas locales ================= */
+  var LOCAL_SAVE_KEY='anticuerpos_match_v1';
+  function newLocalGameId(){
+    return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+  }
+  function canSaveLocal(){
+    return GAME_MODE==='local' && !TUTORIAL && state && !state.over && !!state.gameId &&
+      (!state.adv || state.adv.mode==='campaign'||state.adv.mode==='tower');
+  }
+  function checkpointSignature(mode){
+    var d=mode==='campaign'?ADV.camp:ADV.tower;
+    return JSON.stringify([d.level,d.perks,mode==='tower'?d.lives:null]);
+  }
+  function parseLocalSave(raw){
+    function fail(){throw Error('INVALID_LOCAL_MATCH');}
+    function integer(n,min,max){return Number.isSafeInteger(n)&&n>=min&&n<=max;}
+    if(typeof raw!=='string'||raw.length>200000)fail();
+    var b=JSON.parse(raw), m=b&&b.match;
+    if(!b||b.version!==1||!m||!['local','campaign','tower'].includes(b.mode)||
+      typeof m.gameId!=='string'||!/^[-a-z0-9]{3,48}$/.test(m.gameId)||
+      m.over!==false||m.winnerId!==null||!Array.isArray(m.players)||m.players.length<2||m.players.length>5||
+      !integer(m.turn,0,m.players.length-1)||!integer(m.turnCount,0,1000000000)||
+      !['easy','normal','hard'].includes(m.difficulty)||!Array.isArray(m.deck)||!Array.isArray(m.discard)||
+      !Array.isArray(m.log)||m.log.length>40)fail();
+    if(b.mode==='local' && m.adv)fail();
+    if(b.mode!=='local' && (!m.adv||m.adv.mode!==b.mode||!integer(m.adv.level,1,1000000000)||
+        !Array.isArray(m.adv.rules)||!Array.isArray(m.adv.perks)||!m.adv.used||typeof b.signature!=='string'))fail();
+    var legal=Object.create(null), ids=new Set();
+    buildDeck(function(){return 0;}).forEach(function(c){legal[c.id]=c;});
+    function checkCard(c){
+      if(!c||!integer(c.id,0,9019)||ids.has(c.id))fail();
+      var ref=legal[c.id];
+      if(ref){
+        if(c.type!==ref.type||c.color!==ref.color||c.kind!==ref.kind)fail();
+      }else if(b.mode==='local'||c.id<9000||c.type!=='organ'||COLORS.indexOf(c.color)<0)fail();
+      ids.add(c.id);
+    }
+    m.deck.forEach(checkCard); m.discard.forEach(checkCard);
+    m.players.forEach(function(p,i){
+      if(!p||p.id!==(i===0?'human':'bot'+(i-1))||p.isBot!==(i!==0)||typeof p.name!=='string'||p.name.length>100||
+        !p.board||!Array.isArray(p.hand)||p.hand.length>4)fail();
+      p.hand.forEach(checkCard);
+      COLORS.forEach(function(c){
+        var o=p.board[c];
+        if(o===null)return;
+        if(!o||o.color!==c||typeof o.wild!=='boolean'||!['healthy','vaccinated','infected','immune'].includes(o.status))fail();
+        checkCard({id:o.id,type:'organ',color:o.wild?'wild':c});
+      });
+      if(COLORS.every(function(c){return p.board[c]&&p.board[c].status!=='infected';}))fail();
+    });
+    if(Object.keys(legal).some(function(id){return !ids.has(Number(id));}))fail();
+    return b;
+  }
+  function readLocalSave(){
+    try{var raw=localStorage.getItem(LOCAL_SAVE_KEY);return raw?parseLocalSave(raw):null;}catch(e){return null;}
+  }
+  function persistLocalGame(){
+    if(!canSaveLocal())return false;
+    try{
+      var mode=state.adv?state.adv.mode:'local';
+      var snapshot={version:1,mode:mode,signature:mode==='local'?null:checkpointSignature(mode),match:state};
+      saveStats(); localStorage.setItem(LOCAL_SAVE_KEY,JSON.stringify(snapshot)); return true;
+    }catch(e){return false;}
+  }
+  function removeLocalSave(){
+    try{localStorage.removeItem(LOCAL_SAVE_KEY);return true;}catch(e){return false;}
+  }
+  function clearCurrentLocalSave(){
+    var saved=readLocalSave();
+    return !saved||saved.match.gameId!==state.gameId||removeLocalSave();
+  }
+  function replaceLocalSave(){
+    var saved=readLocalSave(); if(!saved)return true;
+    if(!window.confirm(T(saved.mode==='tower'?'resume.discardTower':'resume.discardConfirm')))return false;
+    if(!removeLocalSave()){window.alert(T('resume.storageError'));return false;}
+    if(saved.mode==='tower' && saved.signature===checkpointSignature('tower')){
+      ADV.tower.lives--;
+      if(ADV.tower.lives<=0)ADV.tower={level:1,lives:3,perks:[]};
+      saveAdv();
+    }
+    return true;
+  }
+  function refreshResumeUI(){
+    var b=document.getElementById('resumePanel'); if(!b)return;
+    var saved=readLocalSave(); b.hidden=!saved;
+    if(saved)document.getElementById('resumeDetails').textContent=T('resume.info',{
+      mode:T('resume.mode.'+saved.mode),n:saved.match.turnCount+1});
+  }
+  function resumeLocalGame(){
+    var saved=readLocalSave();
+    if(!saved){refreshResumeUI();return;}
+    if(saved.mode!=='local' && saved.signature!==checkpointSignature(saved.mode)){
+      window.alert(T('resume.incompatible'));return;
+    }
+    if(STATS.rewarded.indexOf('local:'+saved.match.gameId)!==-1){
+      removeLocalSave();refreshResumeUI();return;
+    }
+    resetGameUi(); clearTimeout(botTimer);botTimer=null;
+    TUTORIAL=false; GAME_MODE='local'; MY_ID='human';
+    advRun=saved.mode==='local'?null:{mode:saved.mode};
+    state=saved.match;state.players[0].name=T('you'); powerToastShown=true;
+    lastTurnSound=state.turnCount; showScreen('game');
+    // La mano se guardó DESPUÉS del robo: no llamar a beginTurn al restaurar.
+    persistLocalGame();render();scheduleLocalBot();
+  }
+
   /* ================= SCREEN SWITCHING ================= */
   var sceneSession=0;
   function showScreen(name){
@@ -2475,7 +2602,7 @@
     TUTORIAL = false;
     var coach = document.getElementById('coach'); if(coach) coach.hidden = true;
     refreshTutorialButton();
-    refreshDailyButton();
+    refreshDailyButton(); refreshResumeUI();
     showScreen('setup');
   }
   function refreshTutorialButton(){
@@ -2501,6 +2628,8 @@
   document.addEventListener('visibilitychange',function(){
     document.documentElement.toggleAttribute('data-background',document.hidden);
     if(document.hidden && statsWriteTimer!==null) saveStats();
+    if(document.hidden && GAME_MODE==='local'){clearTimeout(botTimer);botTimer=null;}
+    else if(!document.hidden && GAME_MODE==='local') scheduleLocalBot();
   });
   window.addEventListener('pagehide',function(){ if(statsWriteTimer!==null) saveStats(); });
   applyStaticI18n();
@@ -2510,7 +2639,7 @@
   document.getElementById('btnSound').addEventListener('click', function(){ Sfx.set(!Sfx.isOn()); });
   document.getElementById('btnLang').addEventListener('click', function(){
     setLang(getLang()==='es' ? 'en' : 'es'); refreshProgress(); refreshDoctor();
-    MY_NAME = T('you');
+    MY_NAME = T('you'); refreshResumeUI();
   });
 
   document.getElementById('modeSelect').addEventListener('click', function(e){
@@ -2588,7 +2717,9 @@
   document.getElementById('btnAdventure').addEventListener('click', function(){ Sfx.play('tap'); openAdvMenu(); });
   document.getElementById('btnStats').addEventListener('click', function(){ Sfx.play('tap'); showStats(); });
   document.getElementById('btnA11y').addEventListener('click', function(){ Sfx.play('tap'); showA11yPanel(); });
-  refreshTutorialButton();
+  refreshTutorialButton(); refreshResumeUI();
+  document.getElementById('btnResume').addEventListener('click',resumeLocalGame);
+  document.getElementById('btnDiscardSave').addEventListener('click',function(){replaceLocalSave();refreshResumeUI();});
 
   var savedName = localStorage.getItem('anticuerpos_name');
   if(savedName) document.getElementById('nameInput').value = savedName;
@@ -3252,21 +3383,23 @@
   function tryAutoRejoin(){
     var db = ensureFirebase();
     if(!db) return;
-    var savedRoom = localStorage.getItem('anticuerpos_room');
+    var savedRoom;
+    try{savedRoom=localStorage.getItem('anticuerpos_room');}catch(e){return;}
     if(!savedRoom) return;
-    ensureAuth().then(function(uid){
-      MY_ID = uid;
-      onlineRoomCode = savedRoom;
-      onlineRoomRef = db.collection('rooms').doc(savedRoom);
-      return onlineRoomRef.get();
+    var ref=db.collection('rooms').doc(savedRoom), uid;
+    // No modificar la sesión local si el usuario ha iniciado/continuado una partida mientras llega la red.
+    function stillIdle(){return !state&&!onlineRoomRef&&!document.getElementById('screenSetup').hidden;}
+    ensureAuth().then(function(id){
+      uid=id; if(!stillIdle())return null;
+      return ref.get();
     }).then(function(snap){
-      if(!snap.exists){ localStorage.removeItem('anticuerpos_room'); onlineRoomRef=null; return; }
-      var data = snap.data();
-      var roster = data.seats || (data.gameState && data.gameState.players) || [];
-      var stillIn = roster.some(function(s){ return (s.clientId||s.id)===MY_ID; });
-      if(!stillIn){ localStorage.removeItem('anticuerpos_room'); onlineRoomRef=null; return; }
-      var savedName = localStorage.getItem('anticuerpos_name');
-      if(savedName) MY_NAME = savedName;
+      if(!snap||!stillIdle()||localStorage.getItem('anticuerpos_room')!==savedRoom)return;
+      if(!snap.exists){localStorage.removeItem('anticuerpos_room');return;}
+      var data=snap.data(), roster=data.seats||(data.gameState&&data.gameState.players)||[];
+      if(!roster.some(function(s){return (s.clientId||s.id)===uid;})){localStorage.removeItem('anticuerpos_room');return;}
+      MY_ID=uid; onlineRoomCode=savedRoom; onlineRoomRef=ref;
+      var savedName=localStorage.getItem('anticuerpos_name');
+      if(savedName)MY_NAME=savedName;
       enterLobby();
     }).catch(function(){});
   }
