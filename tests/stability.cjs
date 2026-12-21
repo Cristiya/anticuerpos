@@ -24,7 +24,7 @@ assert.equal(p.board.heart.status,'healthy');assert.equal(JSON.parse(JSON.string
 [p,b]=begin();p.hand=[{id:3,type:'organ',color:'heart'}];ctx.state.deck=[{id:4,type:'organ',color:'lung'},{id:5,type:'virus',color:'brain'}];
 ctx.discardAndRedraw(p,[3,3,999]);assert.equal(p.hand.length,1);assert.equal(ctx.state.deck.length,1);
 // Online players must wait for their own hand and a matching card count.
-[p,b]=begin();ctx.GAME_MODE='online';ctx.MY_ID=p.id;ctx.state.turn=0;
+[p,b]=begin();ctx.GAME_MODE='online';ctx.MY_ID=p.id;ctx.state.turn=0;ctx.onlinePending=null;ctx.onlineRoomFresh=true;
 ctx.state.handCounts={human:1};ctx.myHandReady=false;assert.equal(ctx.isHumanTurn(),false);
 ctx.myHandReady=true;assert.equal(ctx.isHumanTurn(),false);p.hand=[{id:10,type:'organ',color:'kidney'}];assert.equal(ctx.isHumanTurn(),true);
 // Two runs with the same seed and actions have identical results, including recycling and CPU decisions.
