@@ -137,7 +137,7 @@
     if(!state || state.over || glovePending() || currentPlayer().id!==MY_ID) return false;
     if(GAME_MODE==='online'){
       var p=me(), expected=state.handCounts && state.handCounts[MY_ID];
-      if(!myHandReady || !p || !p.hand || (typeof expected==='number' && p.hand.length!==expected)) return false;
+      if(onlinePending || !onlineRoomFresh || !myHandReady || !p || !p.hand || (typeof expected==='number' && p.hand.length!==expected)) return false;
     }
     return true;
   }
@@ -734,6 +734,7 @@
   function setStatus(msg){ var el=document.getElementById('statusLine'); if(el) el.innerHTML = msg; }
   function updateStatusLine(){
     if(!state) return;
+    if(GAME_MODE==='online' && (onlinePending || !onlineRoomFresh || (currentPlayer().id===MY_ID && !isHumanTurn() && !glovePending() && !state.over))){ setStatus(T('status.syncing')); return; }
     if(state.over){ setStatus(T('status.over')); return; }
     if(glovePending()){ setStatus(T('status.glove')); return; }
     if(isHumanTurn()) setStatus(T('status.mine'));
@@ -1034,7 +1035,11 @@
     return '<div class="xp-result"><strong>+'+(STATS.xp-before)+' XP</strong> · '+T(up?'xp.up':'xp.level',{n:level})+
       (up && level<=mats.length?'<br>'+T('xp.unlocked',{mat:T('mat.'+mats[level-1])}):'')+'</div>';
   }
-  function statCount(key, actor){ if(actor && actor.id===MY_ID && !TUTORIAL){ STATS[key]++; saveStats(); } }
+  function statCount(key, actor){
+    if(!actor || actor.id!==MY_ID || TUTORIAL) return;
+    if(GAME_MODE==='online'){ onlineStats[key]=(onlineStats[key]||0)+1; return; }
+    STATS[key]++; saveStats();
+  }
   var ACHIEVEMENTS = [
     {id:'first_win', ok:function(s){ return s.wins>=1; }},
     {id:'streak3', ok:function(s){ return s.best>=3; }},
@@ -1447,8 +1452,8 @@
           return tx.get(ref).then(function(snap){
             if(rankLeaving || profile!==RANK) return;
             var old = snap.exists ? snap.data() : null;
-            var tower = Math.max(old ? old.tower : 0, Math.min(99, ADV.towerRecord));
-            var streak = Math.max(old ? old.streak : 0, Math.min(999, DAILY.best));
+            var tower = Math.max(old ? old.tower : 0, Math.min(99, Math.max(0, Math.floor(Number(ADV.towerRecord)||0))));
+            var streak = Math.max(old ? old.streak : 0, Math.min(999, Math.max(0, Math.floor(Number(DAILY.best)||0))));
             if(old && old.name===profile.name && tower===old.tower && streak===old.streak) return;
             var nextTower = old ? Math.min(tower, old.tower+3) : tower;
             var nextStreak = old ? Math.min(streak, old.streak+3) : streak;
@@ -1483,7 +1488,7 @@
       ? '<p class="adv-intro">'+T('rank.in', {n:escapeHtml(RANK.name)})+'</p><button class="modal-sound" id="rankLeave">'+T('rank.leave')+'</button>'
       : '<p class="adv-intro">'+T('rank.intro')+'</p><label class="rank-nick"><small>'+T('rank.nick')+'</small><input id="rankName" maxlength="14" autocomplete="off" value="'+escapeHtml(sanitizeName(document.getElementById('nameInput') ? document.getElementById('nameInput').value : ''))+'"></label><p class="rank-err" id="rankErr" role="alert" hidden></p><button id="rankJoin">'+T('rank.join')+'</button>';
     root.innerHTML = '<div class="overlay" id="rankOverlay"><div class="modal adv-modal"><h3>'+T('rank.title')+'</h3>'+
-      '<div class="rank-tabs">'+tabs+'</div><ol class="rank-list" id="rankList"><li class="rank-msg">'+T('rank.loading')+'</li></ol><p class="rank-note" id="rankNote" role="status" hidden></p>'+mine+
+      '<p class="adv-intro">'+T('rank.unverified')+'</p><div class="rank-tabs">'+tabs+'</div><ol class="rank-list" id="rankList"><li class="rank-msg">'+T('rank.loading')+'</li></ol><p class="rank-note" id="rankNote" role="status" hidden></p>'+mine+
       '<button class="modal-sound" id="rankClose">'+T('help.close')+'</button></div></div>';
     Array.prototype.forEach.call(root.querySelectorAll('[data-tab]'), function(b){ b.addEventListener('click', function(){ openRanking(b.getAttribute('data-tab')); }); });
     document.getElementById('rankClose').addEventListener('click', function(){ root.innerHTML = ''; });
@@ -2018,8 +2023,8 @@
      persona, el anfitrión puede saltarlo. No hay detección de "desconectado": es una decisión suya. */
   var SKIP_DELAY_MS = 20000, turnKey = null, turnSince = 0, skipTimer = null;
   function skipTarget(){
-    if(GAME_MODE!=='online' || !isOnlineHost || !state || state.over) return null;
-    var key = state.turnCount+'|'+(state.gloveFor||[]).join(',');
+    if(GAME_MODE!=='online' || !isOnlineHost || !state || state.over || onlinePending || !onlineRoomFresh) return null;
+    var key = state.matchId+'|'+state.turnCount+'|'+(state.gloveFor||[]).join(',');
     if(key!==turnKey){
       turnKey = key; turnSince = Date.now();
       clearTimeout(skipTimer);
@@ -2038,11 +2043,11 @@
   function skipAbsent(){
     var t = skipTarget(); if(!t || !onlineRoomRef) return;
     if(!window.confirm(T(t.glove ? 'confirm.skipGlove' : 'confirm.skipTurn', {n:t.name}))) return;
-    var ref = onlineRoomRef;
+    var ref = onlineRoomRef, base=onlineConfirmed;
     fbDb.runTransaction(function(tx){
       return tx.get(ref).then(function(snap){
-        var gs = snap.exists && snap.data().gameState;
-        if(!gs || gs.over) return;
+        var data=snap.exists && snap.data(), gs=data && data.gameState;
+        if(!gs || gs.over || data.hostId!==MY_ID || !sameOnlineState(gs,base)) return;
         var upd = {}, n = gs.players.length;
         if((gs.gloveFor||[]).length){
           if(gs.gloveFor.indexOf(t.id)<0) return;
@@ -2112,7 +2117,6 @@
   }
   function commitOnlineAction(){
     endOnlineTurn();
-    render();
     pushOnlineState([me()]);
   }
 
@@ -2218,7 +2222,6 @@
   function commitPassOnline(){
     state.turnCount=(state.turnCount||0)+1;
     state.turn=nextTurnIndex();
-    render();
     pushOnlineState([]);
   }
   document.getElementById('btnDiscard').addEventListener('click', function(){
@@ -2538,6 +2541,18 @@
   var onlineUnsub = null;
   var isOnlineHost = false;
   var hostBotScheduledTurn = -1;
+  var onlineConfirmed=null, onlineLatestData=null, onlineRoomFresh=false, onlinePending=null, onlineStats={};
+  /* Comparación independiente del orden de las claves de Firestore. */
+  function canonicalOnline(v){
+    if(Array.isArray(v)) return '['+v.map(canonicalOnline).join(',')+']';
+    if(v && typeof v==='object') return '{'+Object.keys(v).sort().map(function(k){ return JSON.stringify(k)+':'+canonicalOnline(v[k]); }).join(',')+'}';
+    return JSON.stringify(v);
+  }
+  function sameOnlineState(a,b){ return canonicalOnline(a)===canonicalOnline(b); }
+  function onlineClone(v){ return JSON.parse(JSON.stringify(v)); }
+  function resetOnlineSync(){
+    onlineConfirmed=null; onlineLatestData=null; onlineRoomFresh=false; onlinePending=null; onlineStats={};
+  }
 
   function ensureFirebase(){
     if(fbDb) return fbDb;
@@ -2581,15 +2596,30 @@
     onlineHint(T('online.creating'));
     ensureAuth().then(function(uid){
       MY_ID = uid;
-      onlineRoomRef = db.collection('rooms').doc(code);
-      return onlineRoomRef.set({
-        status:'lobby', hostId:MY_ID,
-        hostPing: firebase.firestore.FieldValue.serverTimestamp(),
-        expireAt: expiresIn(ROOM_TTL_MS),
-        seats:[{clientId:MY_ID, name:MY_NAME, isBot:false}],
-        uids:[MY_ID],
-        createdAt: Date.now()
-      });
+      function reserve(attempt){
+        var ref=db.collection('rooms').doc(code);
+        return db.runTransaction(function(tx){
+          return tx.get(ref).then(function(snap){
+            if(snap.exists) return false;
+            tx.set(ref,{
+              status:'lobby', hostId:MY_ID,
+              hostPing:firebase.firestore.FieldValue.serverTimestamp(),
+              expireAt:expiresIn(ROOM_TTL_MS),
+              seats:[{clientId:MY_ID,name:MY_NAME,isBot:false}],
+              uids:[MY_ID],createdAt:Date.now()
+            });
+            return true;
+          });
+        }).then(function(ok){
+          if(ok){ onlineRoomRef=ref; return; }
+          if(attempt>=5) throw new Error(T('online.stale'));
+          code=generateRoomCode(); return reserve(attempt+1);
+        },function(err){
+          if(err.code==='permission-denied' && attempt<5){ code=generateRoomCode(); return reserve(attempt+1); }
+          throw err;
+        });
+      }
+      return reserve(0);
     }).then(function(){
       onlineRoomCode = code;
       isOnlineHost = true;
@@ -2650,13 +2680,18 @@
     clearSelection(); discardMode = false; discardMarks = [];
   }
   function enterLobby(){
+    resetOnlineSync(); resetGameUi();
     winShown = false; powerToastShown = false; lastLogShown = null; seenCardIds = {};
     showScreen('lobby');
     if(onlineUnsub) onlineUnsub();
     startHandListeners();
     startHostWatch();
-    onlineUnsub = onlineRoomRef.onSnapshot(function(snap){
+    var listeningRoom=onlineRoomRef;
+    onlineUnsub = listeningRoom.onSnapshot({includeMetadataChanges:true},function(snap){
+      if(onlineRoomRef!==listeningRoom) return;
+      onlineRoomFresh=!snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
       if(!snap.exists){
+        if(!onlineRoomFresh) return;
         document.getElementById('overlayRoot').innerHTML='';
         toast(T('online.closed')); leaveOnlineRoomSilently(); goToSetup(); return;
       }
@@ -2664,6 +2699,7 @@
       trackHost(data);
       if(data.status==='lobby'){
         if(document.getElementById('screenLobby').hidden){   /* revancha: vuelven todos a la sala */
+          resetOnlineSync(); onlineRoomFresh=!snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
           document.getElementById('overlayRoot').innerHTML = '';
           resetGameUi();
           showScreen('lobby');
@@ -2671,25 +2707,31 @@
         }
         renderLobby(data);
       } else if(data.status==='playing' || data.status==='over'){
-        GAME_MODE = 'online';
-        isOnlineHost = data.hostId===MY_ID;
-        state = data.gameState;
-        if(isOnlineHost) startBotHandListeners();
-        else if(botListening){   /* perdí el cargo de anfitrión: ya no puedo leer las manos de las CPUs */
-          botHandUnsubs.forEach(function(u){ u(); });
-          botHandUnsubs = []; botHands = {}; botHandReady = {}; botListening = false;
-        }
-        attachHands();
-        showScreen('game');
-        render();
-        if(data.status==='over' && !winShown){
-          winShown = true;
-          var w = state.players.find(function(p){ return p.id===state.winnerId; });
-          if(w) showWin(w);
-        }
-        onlineTurnHooks();
+        onlineLatestData=data;
+        if(onlineRoomFresh) onlineConfirmed=onlineClone(data.gameState);
+        if(onlinePending){ settleOnlineWrite(); return; }
+        applyOnlineRoomState(data);
       }
-    }, function(err){ toast(T('online.lost',{m:err.message})); });
+    }, function(err){ onlineRoomFresh=false; if(state) render(); toast(T('online.lost',{m:err.message})); });
+  }
+  function applyOnlineRoomState(data){
+    GAME_MODE = 'online';
+    isOnlineHost = data.hostId===MY_ID;
+    state = onlineClone(data.gameState);
+    if(isOnlineHost) startBotHandListeners();
+    else if(botListening){
+      botHandUnsubs.forEach(function(u){ u(); });
+      botHandUnsubs = []; botHands = {}; botHandReady = {}; botListening = false;
+    }
+    attachHands();
+    if(document.getElementById('screenGame').hidden) showScreen('game');
+    render();
+    if(onlineRoomFresh && data.status==='over' && !winShown){
+      winShown = true;
+      var w = state.players.find(function(p){ return p.id===state.winnerId; });
+      if(w) showWin(w);
+    }
+    onlineTurnHooks();
   }
 
   function renderLobby(data){
@@ -2741,11 +2783,12 @@
   });
   document.getElementById('btnStartOnline').addEventListener('click', function(){
     if(!onlineRoomRef) return;
-    onlineRoomRef.get().then(function(snap){
+    var ref=onlineRoomRef;
+    fbDb.runTransaction(function(tx){ return tx.get(ref).then(function(snap){
       if(!snap.exists) return;
       var data = snap.data();
       var seats = data.seats||[];
-      if(seats.length<2) return;
+      if(data.status!=='lobby' || data.hostId!==MY_ID || seats.length<2) return;
       var botIndex=0;
       var players = seats.map(function(s){
         var board={}; COLORS.forEach(function(c){ board[c]=null; });
@@ -2764,17 +2807,16 @@
         while(hands[p.id].length<HAND_SIZE){ if(deck.length===0) break; hands[p.id].push(deck.pop()); }
         handCounts[p.id] = hands[p.id].length;
       });
-      var gs = { matchId:Date.now(), players:players, deck:deck, discard:[], turn:Math.floor(Math.random()*players.length), turnCount:0, log:[{k:'start', p:{}}], over:false, winnerId:null, handCounts:handCounts, gloveFor:[], difficulty:difficulty };
+      var gs = { matchId:Date.now(), revision:0, players:players, deck:deck, discard:[], turn:Math.floor(Math.random()*players.length), turnCount:0, log:[{k:'start', p:{}}], over:false, winnerId:null, handCounts:handCounts, gloveFor:[], difficulty:difficulty };
       /* las manos van a documentos privados (hands/{uid}); en la sala solo queda cuántas cartas tiene cada uno */
-      var batch = fbDb.batch();
-      batch.update(onlineRoomRef, {status:'playing', gameState: gs});
-      players.forEach(function(p){ batch.set(handsCol().doc(p.id), {cards: hands[p.id], expireAt: expiresIn(HAND_TTL_MS)}); });
-      return batch.commit();
-    }).catch(function(err){ toast(T('online.startFail',{m:err.message})); });
+      tx.update(ref, {status:'playing', gameState: gs});
+      players.forEach(function(p){ tx.set(ref.collection('hands').doc(p.id), {cards: hands[p.id], expireAt: expiresIn(HAND_TTL_MS)}); });
+    }); }).catch(function(err){ toast(T('online.startFail',{m:err.message})); });
   });
 
   function leaveOnlineRoomSilently(removeFromSeats){
     if(onlineUnsub){ onlineUnsub(); onlineUnsub=null; }
+    resetOnlineSync();
     stopHandListeners();
     stopHostWatch();
     if(removeFromSeats && onlineRoomRef){
@@ -2889,9 +2931,11 @@
 
   function startHandListeners(){
     stopHandListeners();
-    handUnsub = handsCol().doc(MY_ID).onSnapshot(function(s){
+    var ref=onlineRoomRef;
+    handUnsub = handsCol().doc(MY_ID).onSnapshot({includeMetadataChanges:true},function(s){
+      if(ref!==onlineRoomRef) return;
       myHandCards = s.exists ? (s.data().cards||[]) : [];
-      myHandReady = true;
+      myHandReady = s.exists && !s.metadata.fromCache && !s.metadata.hasPendingWrites;
       afterHandChange();
     }, function(err){ console.warn('mano', err); });
   }
@@ -2900,9 +2944,11 @@
     botListening = true;
     state.players.forEach(function(p){
       if(!p.isBot) return;
-      botHandUnsubs.push(handsCol().doc(p.id).onSnapshot(function(s){
+      var ref=onlineRoomRef;
+      botHandUnsubs.push(handsCol().doc(p.id).onSnapshot({includeMetadataChanges:true},function(s){
+        if(ref!==onlineRoomRef || !isOnlineHost || !botListening) return;
         botHands[p.id] = s.exists ? (s.data().cards||[]) : [];
-        botHandReady[p.id] = true;
+        botHandReady[p.id] = s.exists && !s.metadata.fromCache && !s.metadata.hasPendingWrites;
         afterHandChange();
       }, function(err){ console.warn('mano CPU', err); }));
     });
@@ -2924,43 +2970,87 @@
   }
   function afterHandChange(){
     if(!state || GAME_MODE!=='online') return;
+    if(onlinePending){ settleOnlineWrite(); return; }
     attachHands();
     render();
     onlineTurnHooks();
   }
-  function publicState(){
+  function publicState(handOwners){
     var gs = JSON.parse(JSON.stringify(state));
     gs.handCounts = gs.handCounts || {};
     gs.gloveFor = gs.gloveFor || [];
     gs.players.forEach(function(p){
-      if(p.hand) gs.handCounts[p.id] = p.hand.length;
+      if((handOwners||[]).some(function(owner){ return owner.id===p.id; })) gs.handCounts[p.id] = p.hand.length;
       delete p.hand;
     });
     return gs;
   }
-  /* escribe el estado público de la sala y, en el mismo lote, la mano de quien ha actuado */
+  /* Las jugadas se guardan solamente si la sala y las manos siguen iguales
+     a las que se usaron para decidirlas. Una transacción rechaza copias antiguas. */
   function pushOnlineState(handOwners, onFail){
-    if(!onlineRoomRef) return;
-    var batch = fbDb.batch();
-    batch.update(onlineRoomRef, { gameState: publicState(), status: state.over?'over':'playing' });
-    (handOwners||[]).forEach(function(p){
-      batch.set(handsCol().doc(p.id), { cards: JSON.parse(JSON.stringify(p.hand||[])), expireAt: expiresIn(HAND_TTL_MS) });
+    if(!onlineRoomRef || onlinePending || !onlineConfirmed || !onlineRoomFresh) return;
+    var ref=onlineRoomRef, base=onlineClone(onlineConfirmed), next=publicState(handOwners);
+    next.revision=(base.revision||0)+1;
+    var owners=(handOwners||[]).map(function(p){
+      return {id:p.id, before:onlineClone(p.id===MY_ID?myHandCards:(botHands[p.id]||[])), after:onlineClone(p.hand||[])};
     });
-    batch.commit().catch(function(err){ toast(T('online.syncFail',{m:err.message})); if(onFail) onFail(); });
+    var pending={ref:ref, base:base, next:next, owners:owners, ack:false, stats:onlineStats};
+    onlineStats={}; onlinePending=pending; render();
+    fbDb.runTransaction(function(tx){
+      return tx.get(ref).then(function(snap){
+        var d=snap.exists && snap.data();
+        if(!d || d.status!=='playing' || !sameOnlineState(d.gameState,base)) throw new Error(T('online.stale'));
+        var cp=d.gameState.players[d.gameState.turn];
+        if(cp.id!==MY_ID && !(cp.isBot && d.hostId===MY_ID)) throw new Error(T('online.stale'));
+        return Promise.all(owners.map(function(owner){
+          return tx.get(ref.collection('hands').doc(owner.id)).then(function(h){
+            if(!h.exists || !sameOnlineState(h.data().cards,owner.before)) throw new Error(T('online.stale'));
+          });
+        })).then(function(){
+          tx.update(ref,{gameState:next,status:next.over?'over':'playing'});
+          owners.forEach(function(owner){ tx.set(ref.collection('hands').doc(owner.id),{cards:owner.after,expireAt:expiresIn(HAND_TTL_MS)}); });
+        });
+      });
+    }).then(function(){
+      if(onlinePending!==pending || onlineRoomRef!==ref) return;
+      Object.keys(pending.stats).forEach(function(k){ STATS[k]+=pending.stats[k]; });
+      if(Object.keys(pending.stats).length) saveStats();
+      pending.ack=true; settleOnlineWrite();
+    },function(err){
+      if(onlinePending!==pending || onlineRoomRef!==ref) return;
+      if(onFail) onFail();
+      // No repetir automáticamente una jugada antigua. Restaurar los listeners
+      // y esperar datos del servidor; esto también funciona al recuperar conexión.
+      enterLobby(); toast(T('online.syncFail',{m:err.message}),3200);
+    });
+  }
+  function settleOnlineWrite(){
+    var p=onlinePending, gs=onlineConfirmed;
+    if(!p || !p.ack || !onlineRoomFresh || !gs || sameOnlineState(gs,p.base)) return;
+    if(gs.matchId===p.next.matchId && gs.turnCount<=p.next.turnCount &&
+      p.owners.some(function(o){
+        var ready=o.id===MY_ID?myHandReady:botHandReady[o.id], cards=o.id===MY_ID?myHandCards:botHands[o.id];
+        return !ready || !sameOnlineState(cards,o.after);
+      })) return;
+    onlinePending=null;
+    if(onlineLatestData) applyOnlineRoomState(onlineLatestData);
   }
 
   /* Guante de Látex: quien lo sufre descarta su mano (el anfitrión lo hace por las CPUs) */
   function respondGlove(id, cards){
     if(gloveBusy[id]) return;
     gloveBusy[id] = true;
-    var ref = onlineRoomRef, handRef = handsCol().doc(id);
+    var ref = onlineRoomRef, handRef = handsCol().doc(id), match=state.matchId;
     fbDb.runTransaction(function(tx){
       return tx.get(ref).then(function(snap){
         var gs = snap.exists && snap.data().gameState;
-        if(!gs || (gs.gloveFor||[]).indexOf(id)<0) return;
+        if(!gs || gs.matchId!==match || (gs.gloveFor||[]).indexOf(id)<0) return;
+        return tx.get(handRef).then(function(handSnap){
+        if(!handSnap.exists) throw new Error(T('online.stale'));
+        var currentCards=handSnap.data().cards||[];
         var upd = {};
         var remaining = gs.gloveFor.filter(function(x){ return x!==id; });
-        upd['gameState.discard'] = (gs.discard||[]).concat(cards);
+        upd['gameState.discard'] = (gs.discard||[]).concat(currentCards);
         upd['gameState.gloveFor'] = remaining;
         upd['gameState.handCounts.'+id] = 0;
         if(remaining.length===0 && !gs.over){   /* la última víctima pasa el turno que el Guante dejó pendiente */
@@ -2969,8 +3059,9 @@
         }
         tx.update(ref, upd);
         tx.set(handRef, {cards: [], expireAt: expiresIn(HAND_TTL_MS)});
+        });
       });
-    }).then(function(){ gloveBusy[id] = false; }, function(err){ gloveBusy[id] = false; console.warn('guante', err); });
+    }).then(function(){ if(ref===onlineRoomRef) gloveBusy[id] = false; }, function(err){ if(ref===onlineRoomRef){ gloveBusy[id] = false; console.warn('guante', err); } });
   }
   function respondGloveIfNeeded(){
     var pending = state.gloveFor || [];
@@ -2989,11 +3080,10 @@
     var before = p.hand.length;
     drawToHand(p);
     if(p.hand.length===before) return;
-    render();
     pushOnlineState([p], function(){ drawGuard = -1; });
   }
   function onlineTurnHooks(){
-    if(!state || state.over) return;
+    if(!state || state.over || onlinePending || !onlineRoomFresh) return;
     respondGloveIfNeeded();
     if(glovePending()) return;   /* primero se descartan las manos, luego se roba y se juega */
     maybeDrawMyHand();
@@ -3002,16 +3092,19 @@
 
   function maybeRunHostBotTurn(){
     var cp = currentPlayer();
-    if(!cp || !cp.isBot || !botHandReady[cp.id]) return;
+    if(!cp || !cp.isBot || !botHandReady[cp.id] || onlinePending || !onlineRoomFresh || (state.handCounts && state.handCounts[cp.id]!==botHands[cp.id].length)) return;
     if(glovePending()) return;
     if(hostBotScheduledTurn===state.turnCount) return;
     hostBotScheduledTurn = state.turnCount;
     var expectedTurnCount = state.turnCount, expectedMatchId = state.matchId, expectedRoom = onlineRoomRef;
     setTimeout(function(){
       if(GAME_MODE!=='online' || !isOnlineHost || !expectedRoom || onlineRoomRef!==expectedRoom || !state || state.over || state.matchId!==expectedMatchId || state.turnCount!==expectedTurnCount) return;
+      if(onlinePending || !onlineRoomFresh || !botHandReady[currentPlayer().id]){
+        hostBotScheduledTurn=-1; return;
+      }
       attachHands();
       var bot = currentPlayer();
-      if(!bot.isBot || !bot.hand) return;
+      if(!bot.isBot || !bot.hand || (state.handCounts && state.handCounts[bot.id]!==bot.hand.length)){ hostBotScheduledTurn=-1; return; }
       drawToHand(bot);
       var action = decideBotAction(bot);
       if(action.type==='play'){
@@ -3021,7 +3114,6 @@
         discardAndRedraw(bot, action.cardIds);
       }
       endOnlineTurn();
-      render();
       pushOnlineState([bot]);
     }, 900);
   }
