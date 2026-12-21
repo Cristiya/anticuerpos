@@ -41,7 +41,7 @@ $www = Join-Path $here 'www'
 if (Test-Path $www) { Remove-Item -Path $www -Recurse -Force }
 New-Item -ItemType Directory -Force -Path "$www\icons" | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo 'vendor') -Destination $www -Recurse -Force
-foreach ($f in 'index.html','i18n.js','app.js','styles.css','manifest.webmanifest','firebase-config.js') { Copy-Item -Path (Join-Path $repo $f) -Destination (Join-Path $www $f) -Force }
+foreach ($f in 'index.html','i18n.js','app.js','styles.css','interface.css','manifest.webmanifest','firebase-config.js') { Copy-Item -Path (Join-Path $repo $f) -Destination (Join-Path $www $f) -Force }
 Copy-Item -LiteralPath (Join-Path $repo 'icons/scenes') -Destination (Join-Path $www 'icons') -Recurse -Force
 foreach ($f in 'icon-192.png','icon-512.png') { Copy-Item -Path (Join-Path $repo "icons\$f") -Destination (Join-Path $www "icons\$f") -Force }
 
