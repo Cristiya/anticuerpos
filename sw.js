@@ -1,4 +1,4 @@
-var CACHE = 'anticuerpos-v40';
+var CACHE = 'anticuerpos-v41';
 var ASSETS = [
   './',
   './index.html',
@@ -65,7 +65,9 @@ self.addEventListener('fetch', function(e){
       return resp;
     }).catch(function(){
       return caches.match(e.request).then(function(cached){
-        return cached || caches.match('./index.html');
+        if(cached) return cached;
+        if(e.request.mode==='navigate') return caches.match('./index.html').then(function(page){ return page || Response.error(); });
+        return Response.error();
       });
     })
   );
