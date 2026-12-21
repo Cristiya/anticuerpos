@@ -1326,10 +1326,10 @@
     var campLine = ADV.campDone && c.level===1 ? T('adv.camp.done') : T('adv.camp.progress', {n:c.level});
     root.innerHTML = '<div class="overlay" id="advMenu"><div class="modal adv-modal">'+
       '<h3>'+T('adv.title')+'</h3><p class="adv-intro">'+T('adv.intro')+'</p>'+
-      '<div class="adv-card"><b>'+T('adv.camp')+'</b><small>'+T('adv.camp.desc')+'</small><span class="adv-prog">'+campLine+'</span>'+
+      '<div class="adv-card campaign-card"><b>'+T('adv.camp')+'</b><small>'+T('adv.camp.desc')+'</small><span class="adv-prog">'+campLine+'</span>'+
         '<button data-adv="campaign">'+T(c.level>1 ? 'adv.continue' : 'adv.begin')+'</button>'+
         (c.level>1 ? '<button class="modal-sound" data-adv-reset="campaign">'+T('adv.restart')+'</button>' : '')+'</div>'+
-      '<div class="adv-card"><b>'+T('adv.tower')+'</b><small>'+T('adv.tower.desc')+'</small><span class="adv-prog">'+T('adv.tower.progress', {n:t.level, l:advLivesText(t.lives), r:ADV.towerRecord})+'</span>'+
+      '<div class="adv-card tower-card"><b>'+T('adv.tower')+'</b><small>'+T('adv.tower.desc')+'</small><span class="adv-prog">'+T('adv.tower.progress', {n:t.level, l:advLivesText(t.lives), r:ADV.towerRecord})+'</span>'+
         '<button data-adv="tower">'+T(t.level>1 ? 'adv.continue' : 'adv.begin')+'</button>'+
         (t.level>1 ? '<button class="modal-sound" data-adv-reset="tower">'+T('adv.restart')+'</button>' : '')+'</div>'+
       '<button class="modal-sound" id="advRank">'+T('rank.title')+'</button>'+
@@ -2103,6 +2103,7 @@
   function renderTopbar(){
     var t = document.getElementById('turnIndicator');
     var p = currentPlayer();
+    t.dataset.turn=state.over?'over':p.id===MY_ID?'mine':'rival';
     renderMarkup(t,state.over ? T('turn.over') : (p.id===MY_ID ? T('turn.you') : T('turn.of',{n:escapeHtml(p.name)})));
   }
   function renderOpponents(){
@@ -2142,6 +2143,8 @@
   function renderMyBoard(){
     var targets = (selection.cardId!==null && isHumanTurn()) ? selection.targets||[] : [];
     var el = document.getElementById('myBoard');
+    var progress=document.getElementById('bodyProgress');
+    if(progress){var n=readyCount(me());progress.textContent=T('myBody.progress',{n:n});progress.dataset.complete=String(n===COLORS.length);}
     renderMarkup(el,COLORS.map(function(c){
       var targetable = targets.some(function(t){ return t.playerId===me().id && t.slot===c; });
       return slotHTML(me(), c, {targetable:targetable});
@@ -2702,7 +2705,7 @@
 
   document.getElementById('modeSelect').addEventListener('click', function(e){
     var b = e.target.closest('button'); if(!b) return;
-    Array.from(document.querySelectorAll('#modeSelect button')).forEach(function(x){ x.classList.toggle('active', x===b); });
+    Array.from(document.querySelectorAll('#modeSelect button')).forEach(function(x){ x.classList.toggle('active', x===b); x.setAttribute('aria-pressed',String(x===b)); });
     var mode = b.dataset.mode;
     document.getElementById('localOptions').hidden = mode!=='local';
     document.getElementById('onlineOptions').hidden = mode!=='online';
@@ -2748,7 +2751,7 @@
   document.getElementById('oppSelect').addEventListener('click', function(e){
     var b = e.target.closest('button'); if(!b) return;
     chosenOpponents = Number(b.dataset.n);
-    Array.from(document.querySelectorAll('#oppSelect button')).forEach(function(x){ x.classList.toggle('active', x===b); });
+    Array.from(document.querySelectorAll('#oppSelect button')).forEach(function(x){ x.classList.toggle('active', x===b); x.setAttribute('aria-pressed',String(x===b)); });
   });
   document.getElementById('btnStartLocal').addEventListener('click', function(){
     startGameLocal(chosenOpponents);
@@ -2759,7 +2762,7 @@
   try{ var savedDiff = localStorage.getItem('anticuerpos_diff'); if(DIFFS.indexOf(savedDiff)>-1) difficulty = savedDiff; }catch(e){}
   function refreshDifficultyUI(){
     ['diffSelect','lobbyDiff'].forEach(function(id){
-      Array.prototype.forEach.call(document.querySelectorAll('#'+id+' button'), function(b){ b.classList.toggle('active', b.dataset.d===difficulty); });
+      Array.prototype.forEach.call(document.querySelectorAll('#'+id+' button'), function(b){ b.classList.toggle('active', b.dataset.d===difficulty); b.setAttribute('aria-pressed',String(b.dataset.d===difficulty)); });
     });
   }
   ['diffSelect','lobbyDiff'].forEach(function(id){
@@ -2784,6 +2787,7 @@
 
   document.getElementById('btnShowJoin').addEventListener('click', function(){
     document.getElementById('joinRow').hidden = false;
+    document.getElementById('btnShowJoin').setAttribute('aria-expanded','true');
   });
   document.getElementById('codeInput').addEventListener('input', function(e){
     e.target.value = e.target.value.toUpperCase();
