@@ -152,10 +152,16 @@
   /* Doctores: cada asiento tiene un poder pasivo (el asiento 5 repite el 1.º). Todos roban 1 carta al cumplir su condición. */
   var POWERS = 4;
   function powerOf(p){ var i = state.players.indexOf(p); return i<0 ? 0 : i%POWERS; }
+  function powerAvailable(actor, idx){
+    return !TUTORIAL && !state.bonus && powerOf(actor)===idx && (actor.pwReady||0)<=(state.turnCount||0);
+  }
+  function powerStatus(actor){
+    if(TUTORIAL)return T('power.disabled');
+    var wait=Math.max(0,(actor.pwReady||0)-(state.turnCount||0));
+    return wait?T('power.cooldown',{n:Math.ceil(wait/state.players.length)}):T('power.ready');
+  }
   function powerDraw(actor, idx){
-    if(TUTORIAL || state.bonus) return;
-    if(powerOf(actor)!==idx) return;
-    if((actor.pwReady||0) > (state.turnCount||0)) return;   /* aún se está recargando */
+    if(!powerAvailable(actor,idx))return;
     actor.pwReady = (state.turnCount||0) + state.players.length*HARD.cds[idx];
     state.bonus = true; addLog('power', {a:actor.name, ai:actor.id, pw:idx});
   }
@@ -173,6 +179,10 @@
      Siempre en el nivel Difícil (look:1); el modo aventura, la torre y el reto diario fijan su propio look por nivel. */
   function extraLook(p){
     if(p.hand.length<HAND_SIZE || gameRandom()>=botParam(p,'look') || !drawOne(p)) return;
+    if(balancedAI()){
+      var scores=cardValues(p), worstCard=p.hand.reduce(function(a,b){return scores[a.id]<=scores[b.id]?a:b;});
+      p.hand.splice(p.hand.indexOf(worstCard),1);state.discard.push(worstCard);return;
+    }
     var base = evalFor(p), acts = legalActions(p), worst = null, worstV = 1e9;
     p.hand.forEach(function(card){
       var best = -1e9;
@@ -594,6 +604,8 @@
     var ids = shuffle(bot.hand.map(function(c){ return c.id; }), gameRandom).slice(0, n);
     return {type:'discard', cardIds:ids};
   }
+  /* El reto diario conserva su IA original para que la misma semilla siga siendo comparable. */
+  function balancedAI(){return !(state && state.adv && state.adv.mode==='daily');}
   /* pesos de la IA difícil */
   var HARD = {healthy:2, vacc:2.4, immune:3, infected:.6, barrier:.6, near:4, topW:1.1, otherW:.5, handW:.1, discardBase:.05, discardEach:.1, riskH:1, riskV:.8, slip:.2, look:1, grace:0, noise:4, cds:[2,3,2,0], p2infect:1, p1heal:1, bonusCard:{adrenalina:2.2, amputacion:1.6, anestesia:2.2}};
   /* riesgo de cada color: cuántos patógenos de ese color quedan por salir (se cuentan el descarte, la mano del bot y los ya puestos) */
@@ -602,7 +614,8 @@
     var seen = {wild:0}; COLORS.forEach(function(c){ seen[c] = 0; });
     var count = function(c){ if(c.type==='virus') seen[c.color] = (seen[c.color]||0)+1; };
     state.discard.forEach(count); bot.hand.forEach(count);
-    state.players.forEach(function(p){ COLORS.forEach(function(col){ var o = p.board[col]; if(o && o.status==='infected') seen[o.wild ? 'wild' : o.color]++; }); });
+    // Los virus jugados ya están en el descarte: una infección no es una segunda carta.
+    if(!balancedAI())state.players.forEach(function(p){ COLORS.forEach(function(col){ var o = p.board[col]; if(o && o.status==='infected') seen[o.wild ? 'wild' : o.color]++; }); });
     var wildLeft = Math.max(0, 2-seen.wild), r = {};
     COLORS.forEach(function(col){ r[col] = Math.min(1, (Math.max(0, 3-seen[col]) + wildLeft)/5); });
     return r;
@@ -640,19 +653,58 @@
     if(saved.adv) copy.adv=Object.assign({},saved.adv,{used:Object.assign({},saved.adv.used)});
     return copy;
   }
+  var simulatingAction=false;
   function simulate(bot, act){
-    var saved = state, flags=gameFlags, value = -1e9;
+    var saved = state, flags=gameFlags, value = -1e9, previousSim=simulatingAction;
     try{
+      simulatingAction=true;
       gameFlags = {hit:flags.hit};
       state = simulationState(saved);
       var b2 = state.players.find(function(p){ return p.id===bot.id; });
       b2.hand = bot.hand.slice();
       var card = b2.hand.find(function(c){ return c.id===act.card.id; });
       if(card.type==='treatment') playTreatment(b2, card, act.target||{}); else playCard(b2, card, act.target);
-      value = evalFor(b2) + (card.type==='treatment' && HARD.bonusCard[card.kind] ? HARD.bonusCard[card.kind] : 0);
+      value=evalFor(b2);
+      if(!balancedAI())value+=(card.type==='treatment' && HARD.bonusCard[card.kind] ? HARD.bonusCard[card.kind] : 0);
+      else {
+        // Una victoria es prioritaria, y solo sumamos el turno extra si realmente se ha activado.
+        if(checkWin(b2))return 10000;
+        if(!saved.bonus && state.bonus)value+=2.6;
+        if(card.kind==='anestesia'){
+          var rival=state.players.find(function(p){return p.id===act.target.playerId;});
+          if(rival)value+=readyCount(rival)>=3?3.5:.65+.35*readyCount(rival);
+        }
+      }
     }catch(e){ value = -1e9; }
-    finally{ state = saved; gameFlags=flags; }
+    finally{ state = saved; gameFlags=flags; simulatingAction=previousSim; }
     return value;
+  }
+  // Potencial de una carta que hoy no tiene objetivo; nunca se inspeccionan manos ajenas.
+  function futureCardValue(bot,c){
+    if(c.type==='organ')return c.color==='wild'?2.4:bot.board[c.color]? .15:2;
+    if(c.type==='medicine'){
+      var o=bot.board[c.color];return !o ? .65 : o.status==='immune'?.1:1;
+    }
+    if(c.type==='virus')return c.color==='wild'?1.5:opponentsOf(bot).some(function(p){var o=p.board[c.color];return !o||o.status!=='immune';})?.75:.2;
+    return c.kind==='regen'?.75:c.kind==='epidemia'?.6:.45;
+  }
+  function balancedActionScore(bot,a,base){
+    var v=simulate(bot,a)-base+.68*preference(bot,a);
+    // Las partidas largas deben progresar: construir y curar gana peso frente a ataques repetitivos.
+    if(state.turnCount>=state.players.length*12){
+      if(a.card.type==='organ'||a.card.kind==='regen')v+=.6;
+      if(a.card.type==='medicine'&&bot.board[a.target.slot].status==='infected')v+=.6;
+    }
+    return v;
+  }
+  function cardValues(bot){
+    var old=riskCtx; riskCtx=riskMap(bot);
+    try{
+      var scores={}, base=evalFor(bot);
+      bot.hand.forEach(function(c){scores[c.id]=futureCardValue(bot,c);});
+      legalActions(bot).forEach(function(a){scores[a.card.id]=Math.max(scores[a.card.id],balancedActionScore(bot,a,base));});
+      return scores;
+    }finally{riskCtx=old;}
   }
   function decideHardBot(bot){
     riskCtx = riskMap(bot);
@@ -664,13 +716,19 @@
     var useless = bot.hand.filter(function(c){ return !playable[c.id]; });
     var best = null, bestV = -1e9, ties = [];
     acts.forEach(function(a){
-      var v = simulate(bot,a)-base + .68*preference(bot,a);
+      var v = balancedAI()?balancedActionScore(bot,a,base):simulate(bot,a)-base + .68*preference(bot,a);
       if(v>bestV+.001){ bestV = v; ties = [a]; }
       else if(Math.abs(v-bestV)<=.001){ ties.push(a); }
     });
     if(ties.length) best = pickRandom(ties);
     var discardV = useless.length ? HARD.discardBase + HARD.discardEach*Math.min(3, useless.length) : 0;
     if(best && bestV>discardV) return best;
+    if(balancedAI()){
+      var ordered=bot.hand.slice().sort(function(a,b){return futureCardValue(bot,a)-futureCardValue(bot,b);});
+      var discards=ordered.filter(function(c){return !playable[c.id]&&futureCardValue(bot,c)<1.5;});
+      // No forzar una epidemia contraproducente solo porque existe una jugada legal.
+      return {type:'discard',cardIds:(discards.length?discards.slice(0,3):ordered.slice(0,1)).map(function(c){return c.id;})};
+    }
     if(useless.length) return {type:'discard', cardIds:useless.slice(0,3).map(function(c){ return c.id; })};
     return best || randomDiscard(bot, 1);
   }
@@ -1075,7 +1133,7 @@
       (up && level<=mats.length?'<br>'+T('xp.unlocked',{mat:T('mat.'+mats[level-1])}):'')+'</div>';
   }
   function statCount(key, actor){
-    if(!actor || actor.id!==MY_ID || TUTORIAL) return;
+    if(simulatingAction || !actor || actor.id!==MY_ID || TUTORIAL) return;
     if(GAME_MODE==='online'){ onlineStats[key]=(onlineStats[key]||0)+1; return; }
     STATS[key]++; scheduleStatsSave();
   }
@@ -2061,7 +2119,7 @@
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
       return '<div class="oppcard'+active+'">'+
-        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+T('power.'+powerOf(p)+'.desc'))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
+        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+T('power.'+powerOf(p)+'.desc')+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
     }).join('');
@@ -2390,7 +2448,7 @@
       '<li>'+T('help.action')+'</li>'+
       '<li>'+T('help.win')+'</li>'+
       '<li>'+T('help.doctors')+'<ul class="plist">'+[0,1,2,3].map(function(i){
-        return '<li'+(i===powerOf(me()) ? ' class="mine-power"' : '')+'><b>'+T('power.'+i+'.name')+':</b> '+T('power.'+i+'.desc')+'</li>';
+        return '<li'+(i===powerOf(me()) ? ' class="mine-power"' : '')+'><b>'+T('power.'+i+'.name')+':</b> '+T('power.'+i+'.desc')+(i===powerOf(me())?' <b>· '+escapeHtml(powerStatus(me()))+'</b>':'')+'</li>';
       }).join('')+'</ul></li>'+
       (state && state.adv ? '<li>'+advInfoHTML()+'</li>' : '')+
       '</ul>'+
