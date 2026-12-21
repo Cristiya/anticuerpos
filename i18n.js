@@ -179,6 +179,7 @@
 
       'status.over': 'Partida terminada.',
       'status.glove': 'Esperando a los demás jugadores…',
+      'status.syncing': 'Sincronizando partida…', 'online.stale': 'La partida ha cambiado. Vuelve a seleccionar tu jugada.', 'rank.unverified': 'Ranking de récords locales. Las marcas no están verificadas por un servidor.',
       'status.mine': 'Tu turno: toca una carta para jugarla, o descarta.',
       'status.other': '{n} está jugando…',
       'status.discardMode': 'Elige de 1 a 3 cartas para descartar, luego confirma.',
@@ -450,6 +451,7 @@
 
       'status.over': 'Game over.',
       'status.glove': 'Waiting for the other players…',
+      'status.syncing': 'Syncing match…', 'online.stale': 'The match has changed. Select your move again.', 'rank.unverified': 'Local records leaderboard. Scores are not verified by a server.',
       'status.mine': 'Your turn: tap a card to play it, or discard.',
       'status.other': '{n} is playing…',
       'status.discardMode': 'Pick 1 to 3 cards to discard, then confirm.',
