@@ -122,7 +122,15 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 .game .actions button{min-height:44px;border-radius:12px}
 .game .actions button:not(.danger){background:var(--accent-strong);color:var(--accent-ink)}
 .game .actions button.danger{background:var(--surface-2);color:var(--c-heart);border-color:var(--line)}
-.game .card .card-kind{font-weight:800;letter-spacing:.035em}
+/* Etiqueta legible en ambos temas, también en la ampliación de carta.
+   El tono original permanece en el borde y la ilustración. */
+.card .card-head .card-kind,.hand .card .card-head .card-kind{
+  font-weight:800;letter-spacing:.035em;color:#fff;
+  background:#102641;
+}
+@supports(background:color-mix(in srgb,#fff 50%,#000)){
+  .card .card-head .card-kind,.hand .card .card-head .card-kind{background:color-mix(in srgb,var(--tone) 65%,#102641)}
+}
 .game .card .card-title{font-weight:750}
 .game .card .card-sub{color:var(--ac-muted)}
 @media(max-height:700px){.game .opponents{gap:5px}.game .myboard .rowlabel{padding-block:3px}.game .actions button{min-height:40px}}
