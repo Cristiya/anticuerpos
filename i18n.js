@@ -29,7 +29,7 @@
       'lang.switch': 'Cambiar idioma',
 
       /* sala */
-      'lobby.code': 'Código de sala',
+      'lobby.title': 'Sala online', 'lobby.code': 'Código de sala',
       'lobby.share': 'Comparte este código con tus amigos para que se unan desde su móvil.',
       'btn.addBot': 'Añadir CPU',
       'btn.tutorial': 'Aprender a jugar (1 min)',
@@ -147,7 +147,7 @@
       /* partida */
       'turn.of': 'Turno de <b>{n}</b>', 'turn.you': '<b>Tu turno</b>', 'turn.over': 'Partida terminada',
       'help.aria': 'Reglas y opciones',
-      'myBody': 'Tu cuerpo', 'loading': 'Cargando…',
+      'myBody': 'Tu cuerpo', 'myBody.progress': '{n}/4 sanos', 'loading': 'Cargando…',
       'btn.discard': 'Descartar y robar', 'btn.discardConfirm': 'Confirmar descarte ({n})',
       'btn.pass': 'Pasar turno', 'btn.cancel': 'Cancelar',
       'btn.skipGlove': 'Saltar la espera de {n}', 'btn.skipTurn': 'Saltar el turno de {n}',
@@ -306,7 +306,7 @@
       'code.ph': 'CODE', 'btn.enter': 'Enter room',
       'lang.switch': 'Change language',
 
-      'lobby.code': 'Room code',
+      'lobby.title': 'Online room', 'lobby.code': 'Room code',
       'lobby.share': 'Share this code with your friends so they can join from their phones.',
       'btn.addBot': 'Add CPU',
       'btn.tutorial': 'Learn to play (1 min)',
@@ -423,7 +423,7 @@
 
       'turn.of': '<b>{n}</b>’s turn', 'turn.you': '<b>Your turn</b>', 'turn.over': 'Game over',
       'help.aria': 'Rules and options',
-      'myBody': 'Your body', 'loading': 'Loading…',
+      'myBody': 'Your body', 'myBody.progress': '{n}/4 healthy', 'loading': 'Loading…',
       'btn.discard': 'Discard & draw', 'btn.discardConfirm': 'Confirm discard ({n})',
       'btn.pass': 'Pass turn', 'btn.cancel': 'Cancel',
       'btn.skipGlove': 'Skip {n}’s wait', 'btn.skipTurn': 'Skip {n}’s turn',
