@@ -898,3 +898,8 @@ html[data-background] *,html[data-background] *::before,html[data-background] *:
 .graphics-select{max-width:45%;font:inherit;color:var(--ink,#183444);background:var(--panel,#fff);border:1px solid currentColor;border-radius:8px;padding:8px}
 .backup-text{display:block;width:100%;min-height:110px;box-sizing:border-box;font:inherit;resize:vertical;border-radius:10px;padding:10px;border:1px solid currentColor;background:var(--panel,#fff);color:var(--ink,#183444)}
 .backup-note{font-size:.86rem;overflow-wrap:anywhere}
+
+.resume-panel{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--treatment,#57a5a0);border-radius:14px;background:color-mix(in srgb,var(--panel,#fff) 90%,#34aa91 10%);text-align:left}
+.resume-panel[hidden]{display:none}
+.resume-panel #resumeDetails{font-weight:600;font-size:.88rem}
+.resume-panel button{width:100%;margin:0}
