@@ -617,13 +617,27 @@
     opponentsOf(bot).map(sideScore).sort(function(a,b){ return b-a; }).forEach(function(v,i){ e -= v*(i===0 ? HARD.topW : HARD.otherW); });
     return e + bot.hand.length*HARD.handW;
   }
+  /* Copia solo las estructuras mutables de una jugada simulada.
+     Las cartas y entradas de registro se tratan como valores inmutables. */
+  function simulationState(saved){
+    var copy=Object.assign({},saved);
+    copy.deck=saved.deck.slice(); copy.discard=saved.discard.slice(); copy.log=saved.log.slice();
+    copy.players=saved.players.map(function(p){
+      var q=Object.assign({},p); q.board={};
+      COLORS.forEach(function(c){ q.board[c]=p.board[c] ? Object.assign({},p.board[c]) : null; });
+      if(p.hand) q.hand=p.hand.slice();
+      return q;
+    });
+    if(saved.adv) copy.adv=Object.assign({},saved.adv,{used:Object.assign({},saved.adv.used)});
+    return copy;
+  }
   function simulate(bot, act){
     var saved = state, flags=gameFlags, value = -1e9;
     try{
       gameFlags = {hit:flags.hit};
-      state = JSON.parse(JSON.stringify(saved));
+      state = simulationState(saved);
       var b2 = state.players.find(function(p){ return p.id===bot.id; });
-      b2.hand = JSON.parse(JSON.stringify(bot.hand));
+      b2.hand = bot.hand.slice();
       var card = b2.hand.find(function(c){ return c.id===act.card.id; });
       if(card.type==='treatment') playTreatment(b2, card, act.target||{}); else playCard(b2, card, act.target);
       value = evalFor(b2) + (card.type==='treatment' && HARD.bonusCard[card.kind] ? HARD.bonusCard[card.kind] : 0);
@@ -968,12 +982,21 @@
     return o;
   }
   var A11Y = loadA11y();
+  var GRAPHICS = 'balanced';
+  try{ var g=localStorage.getItem('anticuerpos_graphics'); if(['low','balanced','high'].indexOf(g)>=0) GRAPHICS=g; }catch(e){}
+  function saveGraphics(mode){
+    if(['low','balanced','high'].indexOf(mode)<0) return;
+    GRAPHICS=mode;
+    try{localStorage.setItem('anticuerpos_graphics',mode);}catch(e){}
+    applyA11y(); updateScene(document.getElementById('screenGame'),STATS.mat);
+  }
   function applyA11y(){
     var h = document.documentElement;
     ['large','cb','rm'].forEach(function(k){ if(A11Y[k]) h.setAttribute('data-'+k, ''); else h.removeAttribute('data-'+k); });
-    reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!A11Y.rm;
+    h.setAttribute('data-graphics',GRAPHICS);
+    reduceMotion = GRAPHICS==='low' || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!A11Y.rm;
   }
-  function saveA11y(){ try{ localStorage.setItem('anticuerpos_a11y', JSON.stringify(A11Y)); }catch(e){} applyA11y(); }
+  function saveA11y(){ try{ localStorage.setItem('anticuerpos_a11y', JSON.stringify(A11Y)); }catch(e){} applyA11y(); updateScene(document.getElementById('screenGame'),STATS.mat); }
   var CB_MARK = {heart:'♥', brain:'◆', lung:'▲', kidney:'●', wild:'★'};   /* símbolo por color para el modo daltónico */
 
   /* ================= Estadísticas y logros (solo en este dispositivo) ================= */
@@ -987,7 +1010,14 @@
     return s;
   }
   var STATS = loadStats(), gameFlags = {hit:false};
-  function saveStats(){ try{ localStorage.setItem('anticuerpos_stats', JSON.stringify(STATS)); }catch(e){} }
+  var statsWriteTimer=null;
+  function saveStats(){
+    if(statsWriteTimer!==null){ clearTimeout(statsWriteTimer); statsWriteTimer=null; }
+    try{ localStorage.setItem('anticuerpos_stats', JSON.stringify(STATS)); }catch(e){}
+  }
+  function scheduleStatsSave(){
+    if(statsWriteTimer===null) statsWriteTimer=setTimeout(saveStats,200);
+  }
   /* Experiencia local y tapetes. Se conservan al reiniciar las estadísticas. */
   var mats = ['classic','lagoon','iris','sunset','forest','cosmos'];
   function earnedXP(games,wins){ return 20*games+30*wins; }
@@ -1038,7 +1068,7 @@
   function statCount(key, actor){
     if(!actor || actor.id!==MY_ID || TUTORIAL) return;
     if(GAME_MODE==='online'){ onlineStats[key]=(onlineStats[key]||0)+1; return; }
-    STATS[key]++; saveStats();
+    STATS[key]++; scheduleStatsSave();
   }
   var ACHIEVEMENTS = [
     {id:'first_win', ok:function(s){ return s.wins>=1; }},
@@ -1099,8 +1129,9 @@
       '<h3>'+T('stats.title')+'</h3><div class="stat-grid">'+cells+'</div>'+
       '<h4>'+T('ach.title')+' <span class="ach-count">'+done+'/'+ACHIEVEMENTS.length+'</span></h4><ul class="ach-list">'+list+'</ul>'+
       '<button id="statsClose">'+T('help.close')+'</button>'+
-      '<button id="statsReset" class="modal-sound">'+T('stats.reset')+'</button></div></div>';
+      '<button id="statsBackup" class="modal-sound">'+T('backup.title')+'</button><button id="statsReset" class="modal-sound">'+T('stats.reset')+'</button></div></div>';
     document.getElementById('statsClose').addEventListener('click', function(){ root.innerHTML = ''; });
+    document.getElementById('statsBackup').addEventListener('click',showBackupPanel);
     document.getElementById('statsReset').addEventListener('click', function(){
       if(!window.confirm(T('stats.resetConfirm'))) return;
       STATS = Object.assign(freshStats(),{xp:STATS.xp,mat:STATS.mat,rewarded:STATS.rewarded}); saveStats(); showStats();
@@ -1110,11 +1141,16 @@
   function showA11yPanel(){
     var root = document.getElementById('overlayRoot');
     var row = function(k){ return '<label class="a11y-row"><span><b>'+T('a11y.'+k)+'</b><small>'+T('a11y.'+k+'.desc')+'</small></span><input type="checkbox" data-a11y="'+k+'"'+(A11Y[k] ? ' checked' : '')+'></label>'; };
+    var qualities=['low','balanced','high'].map(function(mode){
+      return '<option value="'+mode+'"'+(GRAPHICS===mode?' selected':'')+'>'+T('graphics.'+mode)+'</option>';
+    }).join('');
     root.innerHTML = '<div class="overlay" id="a11yOverlay"><div class="modal"><h3>'+T('a11y.title')+'</h3>'+row('large')+row('cb')+row('rm')+
+      '<label class="a11y-row"><span><b>'+T('graphics.title')+'</b><small>'+T('graphics.desc')+'</small></span><select id="graphicsSelect" class="graphics-select">'+qualities+'</select></label>'+
       '<button id="a11yClose">'+T('help.close')+'</button></div></div>';
     Array.prototype.forEach.call(root.querySelectorAll('input[data-a11y]'), function(i){
       i.addEventListener('change', function(){ A11Y[i.getAttribute('data-a11y')] = i.checked; saveA11y(); });
     });
+    document.getElementById('graphicsSelect').addEventListener('change',function(e){saveGraphics(e.target.value);});
     document.getElementById('a11yClose').addEventListener('click', function(){ root.innerHTML = ''; });
     document.getElementById('a11yOverlay').addEventListener('click', function(e){ if(e.target.id==='a11yOverlay') root.innerHTML = ''; });
   }
@@ -1422,6 +1458,85 @@
   function refreshDailyButton(){ var b = document.getElementById('btnDaily'); if(b) b.classList.toggle('new', !dailyDone()); }
   refreshDailyButton();
 
+  /* Copias portátiles del progreso local. No incluyen apodos, salas ni credenciales. */
+  function makeProgressBackup(){
+    var stats=JSON.parse(JSON.stringify(STATS)); delete stats.rewarded;
+    return {format:'anticuerpos-progress',version:1,stats:stats,adventure:JSON.parse(JSON.stringify(ADV)),
+      daily:JSON.parse(JSON.stringify(DAILY)),tutorial:tutDone()};
+  }
+  function parseProgressBackup(raw){
+    function fail(){ throw new Error('INVALID_PROGRESS_BACKUP'); }
+    function obj(v){ if(!v || typeof v!=='object' || Array.isArray(v)) fail();return v; }
+    function number(v,min,max){ if(!Number.isSafeInteger(v)||v<min||v>max)fail();return v; }
+    function bool(v){ if(typeof v!=='boolean')fail();return v; }
+    function perks(v){ if(!Array.isArray(v)||v.length>PERKS.length||v.some(function(p){return PERKS.indexOf(p)<0;})||new Set(v).size!==v.length)fail();return v.slice(); }
+    if(typeof raw!=='string'||raw.length>65536)fail();
+    var b=obj(JSON.parse(raw));
+    if(b.format!=='anticuerpos-progress'||b.version!==1)fail();
+    var stats=obj(b.stats), clean=freshStats();
+    Object.keys(clean).forEach(function(k){
+      if(typeof clean[k]==='number') clean[k]=number(stats[k],0,1000000000);
+    });
+    if(mats.indexOf(stats.mat)<0||mats.indexOf(stats.mat)>=playerLevel(clean.xp))fail();
+    clean.mat=stats.mat;
+    ['doctor','doctorWins'].forEach(function(k){
+      if(!Array.isArray(stats[k])||stats[k].length!==4)fail();
+      clean[k]=stats[k].map(function(v){return number(v,0,1000000000);});
+    });
+    var ach=obj(stats.ach), allowed=ACHIEVEMENTS.map(function(a){return a.id;});
+    Object.keys(ach).forEach(function(k){if(allowed.indexOf(k)<0)fail(); clean.ach[k]=number(ach[k],1,8640000000000000);});
+    // No exportar ni importar identificadores de partidas online. Mantener el deduplicador local.
+    clean.rewarded=STATS.rewarded.slice();
+    var adv=obj(b.adventure),camp=obj(adv.camp),tower=obj(adv.tower),daily=obj(b.daily);
+    if(typeof daily.lastWin!=='string'||(daily.lastWin!==''&&!/^\d{4}-\d{2}-\d{2}$/.test(daily.lastWin)))fail();
+    return {stats:clean,adventure:{camp:{level:number(camp.level,1,CAMP.length),perks:perks(camp.perks)},
+      tower:{level:number(tower.level,1,1000000000),lives:number(tower.lives,1,3),perks:perks(tower.perks)},
+      campDone:bool(adv.campDone),bosses:number(adv.bosses,0,1000000000),
+      towerRecord:number(adv.towerRecord,0,1000000000),campBest:number(adv.campBest,0,CAMP.length)},
+      daily:{lastWin:daily.lastWin,streak:number(daily.streak,0,1000000000),best:number(daily.best,0,1000000000),wins:number(daily.wins,0,1000000000)},tutorial:bool(b.tutorial)};
+  }
+  function restoreProgressBackup(raw){
+    var b=parseProgressBackup(raw), previous=JSON.stringify(makeProgressBackup());
+    var old={}; var values={'anticuerpos_stats':JSON.stringify(b.stats),'anticuerpos_adv':JSON.stringify(b.adventure),
+      'anticuerpos_daily':JSON.stringify(b.daily),'anticuerpos_tut':b.tutorial?'1':'0','anticuerpos_previous_backup':previous};
+    Object.keys(values).forEach(function(k){old[k]=localStorage.getItem(k);});
+    try{Object.keys(values).forEach(function(k){localStorage.setItem(k,values[k]);});}
+    catch(e){
+      Object.keys(old).forEach(function(k){try{if(old[k]===null)localStorage.removeItem(k);else localStorage.setItem(k,old[k]);}catch(ignore){}});
+      throw e;
+    }
+    if(statsWriteTimer!==null){ clearTimeout(statsWriteTimer);statsWriteTimer=null; }
+    STATS=b.stats; ADV=b.adventure; DAILY=b.daily;
+  }
+  function showBackupPanel(){
+    var root=document.getElementById('overlayRoot');
+    root.innerHTML='<div class="overlay" id="backupOverlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="backupHeading">'+
+      '<h3 id="backupHeading">'+T('backup.title')+'</h3><p class="backup-note">'+T('backup.desc')+'</p>'+
+      '<textarea id="backupText" class="backup-text" aria-label="'+escapeHtml(T('backup.text'))+'"></textarea>'+
+      '<p id="backupStatus" role="status" class="backup-note"></p><button id="backupCopy">'+T('backup.copy')+'</button>'+
+      '<button class="modal-sound" id="backupImport">'+T('backup.restore')+'</button>'+
+      '<button class="modal-sound" id="backupPrevious">'+T('backup.previous')+'</button>'+
+      '<button class="modal-sound" id="backupClose">'+T('help.close')+'</button></div></div>';
+    var input=document.getElementById('backupText'), status=document.getElementById('backupStatus');
+    input.value=JSON.stringify(makeProgressBackup());
+    function restore(raw){
+      if(!raw){status.textContent=T('backup.none');return;}
+      try{parseProgressBackup(raw);}catch(e){status.textContent=T('backup.invalid');return;}
+      if(!window.confirm(T('backup.confirm')))return;
+      try{restoreProgressBackup(raw);refreshProgress();refreshTutorialButton();refreshDailyButton();input.value=JSON.stringify(makeProgressBackup());status.textContent=T('backup.restored');}
+      catch(e){status.textContent=T('backup.storageError');}
+    }
+    document.getElementById('backupCopy').onclick=function(){
+      input.focus();input.select();
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(input.value).then(function(){status.textContent=T('backup.copied');},function(){status.textContent=T('backup.manual');});
+      else status.textContent=T('backup.manual');
+    };
+    document.getElementById('backupImport').onclick=function(){restore(input.value);};
+    document.getElementById('backupPrevious').onclick=function(){try{restore(localStorage.getItem('anticuerpos_previous_backup'));}catch(e){status.textContent=T('backup.storageError');}};
+    document.getElementById('backupClose').onclick=showStats;
+    document.getElementById('backupOverlay').onclick=function(e){if(e.target.id==='backupOverlay')showStats();};
+  }
+
   /* ---- Ranking: opcional, con apodo; un documento por jugador en Firestore (ranking/{uid}) ---- */
   var RANK = (function(){
     var o = {on:false, name:''};
@@ -1587,9 +1702,10 @@
     var layer=document.createElement('div');
     layer.className='ambient';
     layer.setAttribute('aria-hidden','true');
-    var seed=316;
+    var seed=316, visualCount=0;
     function random(n){seed=seed*16807%2147483647;return Math.floor(seed/2147483647*n);}
     function add(kind,x,y,size,period,phase,art){
+      if(GRAPHICS==='balanced' && visualCount++%2===1) return;
       var el=document.createElement('span');
       el.className='sc-'+kind;
       el.style.cssText='left:'+x+'%;top:'+y+'%;width:'+size+'px;--period:'+period+'s;--phase:-'+phase+'s';
@@ -1631,11 +1747,11 @@
     return layer;
   }
   function updateScene(game,mat){
-    if(game.dataset.mat===mat && game.querySelector('.ambient')) return;
-    game.dataset.mat=mat;
-    var prior=game.querySelector('.ambient');
+    var quality=reduceMotion?'static':GRAPHICS, prior=game.querySelector('.ambient');
+    if(game.dataset.mat===mat && game.dataset.sceneQuality===quality && (quality==='static'?!prior:!!prior)) return;
+    game.dataset.mat=mat; game.dataset.sceneQuality=quality;
     if(prior) prior.remove();
-    game.prepend(sceneLayer(mat));
+    if(quality!=='static') game.prepend(sceneLayer(mat));
   }
   /* Una onda por jugada. Se dibuja bajo el tablero, sobre el paisaje. */
   var sceneMotions = {
@@ -1649,7 +1765,7 @@
   var sceneColors={place:'#86edff',infect:'#d859fa',cure:'#21efbd',shield:'#5bb7ff',immune:'#ffdc60',destroy:'#ff705b'};
   function reactToPlay(game,ch,rect){
     var layer=game.querySelector('.ambient'), motion=sceneMotions[game.dataset.mat];
-    if(!layer || !motion || game.hidden || document.hidden || document.documentElement.hasAttribute('data-rm') ||
+    if(GRAPHICS!=='high' || !layer || !motion || game.hidden || document.hidden || document.documentElement.hasAttribute('data-rm') ||
        window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.Element.prototype.animate) return;
     var bounds=layer.getBoundingClientRect();
     if(!bounds.width || !bounds.height) return;
@@ -1738,7 +1854,7 @@
     destroy: {n:13, shape:'shard', color:'var(--c-heart)',   spread:50, fall:34, dur:840, ring:false}
   };
   function burst(rect, kind, tint){
-    var cfg = FXCFG[kind]; if(!cfg || !canFx || reduceMotion) return;
+    var cfg = FXCFG[kind]; if(!cfg || !canFx || reduceMotion || document.hidden) return;
     var cx = rect.left+rect.width/2, cy = rect.top+rect.height/2, col = tint || cfg.color, i;
     if(cfg.ring){
       var r = document.createElement('i'); r.className = 'fxring';
@@ -1746,7 +1862,7 @@
       fxLayer.appendChild(r);
       fxDone(r, r.animate([{transform:'translate(-50%,-50%) scale(.5)', opacity:.85},{transform:'translate(-50%,-50%) scale(2.1)', opacity:0}], {duration:cfg.dur*.8, easing:'ease-out'}));
     }
-    for(i=0;i<cfg.n;i++){
+    for(i=0;i<(GRAPHICS==='balanced'?Math.ceil(cfg.n/2):cfg.n);i++){
       var p = document.createElement('i'); p.className = 'fxp '+cfg.shape;
       p.style.cssText = 'left:'+cx+'px;top:'+cy+'px;background:'+col;
       fxLayer.appendChild(p);
@@ -1821,7 +1937,7 @@
       });
       setTimeout(function(){ if(state && !state.over) renderOpponents(); }, 2750);   /* el rival recupera la calma */
     }
-    if(reduceMotion || !canFx) return;
+    if(reduceMotion || !canFx || document.hidden) return;
     /* de dónde sale la carta: de mi mano si la jugué yo, o del rival que actuó */
     var handIds = me() ? me().hand.map(function(c){ return String(c.id); }) : [];
     var gone = Object.keys(before||{}).filter(function(id){ return handIds.indexOf(id)<0; });
@@ -1874,7 +1990,7 @@
 
   function render(){
     if(!state) return;
-    var before = handRects();
+    var before = reduceMotion || !canFx || document.hidden ? {} : handRects();
     /* aviso sonoro cuando pasa a ser tu turno */
     if(state.turnCount!==lastTurnSound){
       lastTurnSound = state.turnCount;
@@ -1907,16 +2023,22 @@
       toast(T('power.mine',{p:T('power.'+pwi+'.name'), d:T('power.'+pwi+'.desc')}), 5200);
     }
   }
+  /* No sustituir nodos si el contenido lógico es idéntico. Conserva el foco,
+     los efectos en curso y evita que un latido online reconstruya todo el tablero. */
+  function renderMarkup(el, html){
+    if(el._acMarkup===html) return false;
+    el.innerHTML=html; el._acMarkup=html; return true;
+  }
   function renderTopbar(){
     var t = document.getElementById('turnIndicator');
     var p = currentPlayer();
-    t.innerHTML = state.over ? T('turn.over') : (p.id===MY_ID ? T('turn.you') : T('turn.of',{n:escapeHtml(p.name)}));
+    renderMarkup(t,state.over ? T('turn.over') : (p.id===MY_ID ? T('turn.you') : T('turn.of',{n:escapeHtml(p.name)})));
   }
   function renderOpponents(){
     var el = document.getElementById('opponents');
     var scrollLeft = el.scrollLeft;   /* evita que la lista salte al inicio al re-renderizar */
     var targets = (selection.cardId!==null && isHumanTurn()) ? selection.targets||[] : [];
-    el.innerHTML = opponentsOf(me()).map(function(p){
+    var markup = opponentsOf(me()).map(function(p){
       var active = state.turn === state.players.indexOf(p) ? ' active' : '';
       var slots = COLORS.map(function(c){
         var targetable = targets.some(function(t){ return t.playerId===p.id && t.slot===c; });
@@ -1930,13 +2052,13 @@
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
     }).join('');
-    el.scrollLeft = scrollLeft;
+    if(renderMarkup(el,markup)) el.scrollLeft = scrollLeft;
   }
   function renderPiles(){
-    document.getElementById('drawPile').innerHTML = DECK_ICON+'<div class="pile-count mono">'+state.deck.length+'</div>';
-    document.getElementById('discardPile').innerHTML = '<div class="pile-count mono" style="font-size:.9rem;">🗑</div><div class="pile-count mono">'+state.discard.length+'</div>';
+    renderMarkup(document.getElementById('drawPile'),DECK_ICON+'<div class="pile-count mono">'+state.deck.length+'</div>');
+    renderMarkup(document.getElementById('discardPile'),'<div class="pile-count mono" style="font-size:.9rem;">🗑</div><div class="pile-count mono">'+state.discard.length+'</div>');
     var logEl = document.getElementById('log');
-    logEl.innerHTML = state.log.slice(0,8).map(function(m,i){ return '<div class="log-line'+(i===0?' latest':'')+'">'+escapeHtml(logText(m))+'</div>'; }).join('');
+    renderMarkup(logEl,state.log.slice(0,8).map(function(m,i){ return '<div class="log-line'+(i===0?' latest':'')+'">'+escapeHtml(logText(m))+'</div>'; }).join(''));
     /* avisa de lo que han hecho los demás, para no perderse jugadas rápidas de los bots */
     var latest = state.log[0];
     var latestKey = latest ? (typeof latest==='string' ? latest : JSON.stringify(latest)) : null;
@@ -1949,13 +2071,16 @@
   function renderMyBoard(){
     var targets = (selection.cardId!==null && isHumanTurn()) ? selection.targets||[] : [];
     var el = document.getElementById('myBoard');
-    el.innerHTML = COLORS.map(function(c){
+    renderMarkup(el,COLORS.map(function(c){
       var targetable = targets.some(function(t){ return t.playerId===me().id && t.slot===c; });
       return slotHTML(me(), c, {targetable:targetable});
-    }).join('');
+    }).join(''));
   }
   function renderHand(){
     var el = document.getElementById('hand');
+    var handKey=JSON.stringify([getLang(),me().hand,selection.cardId,discardMarks]);
+    if(el._acHandKey===handKey && me().hand.every(function(c){return seenCardIds[c.id];})) return;
+    el._acHandKey=handKey;
     var n = me().hand.length, step = n<=3 ? 3 : (n<=5 ? 2.2 : 1.4);   /* la mano se abre en abanico */
     el.innerHTML = me().hand.map(function(card, i){
       var selected = selection.cardId===card.id;
@@ -1986,7 +2111,7 @@
   /* las cartas recién robadas vuelan desde el mazo hasta la mano (una copia flotante: la mano recorta lo que se sale) */
   function flyInNewCards(handEl){
     var enters = handEl.querySelectorAll('.card.enter'), pile = document.getElementById('drawPile');
-    if(!enters.length || !canFx || reduceMotion || !pile) return;
+    if(!enters.length || !canFx || reduceMotion || document.hidden || !pile) return;
     var pr = pile.getBoundingClientRect(), k = 0;
     if(!pr.width) return;
     Array.prototype.forEach.call(enters, function(c){
@@ -2296,7 +2421,7 @@
     }).join('');
     var rain = '';
     if(iWon && !reduceMotion){
-      for(var n=0;n<40;n++){
+      for(var n=0;n<(GRAPHICS==='balanced'?20:40);n++){
         rain += '<i class="cf" style="left:'+(Math.random()*100).toFixed(1)+'%;--d:'+(Math.random()*1.6).toFixed(2)+'s;--t:'+(2.6+Math.random()*2).toFixed(2)+'s;--r:'+Math.round(Math.random()*720-360)+'deg;--x:'+Math.round(Math.random()*120-60)+'px;background:var(--c-'+COLORS[n%4]+')"></i>';
       }
     }
@@ -2373,6 +2498,11 @@
     });
     handObserver.observe(document.querySelector('.handbar'));
   }
+  document.addEventListener('visibilitychange',function(){
+    document.documentElement.toggleAttribute('data-background',document.hidden);
+    if(document.hidden && statsWriteTimer!==null) saveStats();
+  });
+  window.addEventListener('pagehide',function(){ if(statsWriteTimer!==null) saveStats(); });
   applyStaticI18n();
   refreshProgress();
   document.getElementById('btnProgress').addEventListener('click',showRewards);
