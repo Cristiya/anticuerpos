@@ -210,3 +210,7 @@ html[data-large] .card .card-title,html[data-large] .hand .card .card-title{font
 html[data-graphics="low"] :is(.overlay,.topbar,.handbar,.zoom-layer){
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important
 }
+
+/* Estado de presencia con texto: el significado no depende del color. */
+.presence-badge{display:inline-block;font-size:.68rem;line-height:1.35;padding:1px 5px;border:1px solid currentColor;border-radius:6px;max-width:100%;overflow-wrap:anywhere;white-space:normal;}
+.presence-online{border-color:#16803c}.presence-waiting,.presence-joining{border-color:#a66a04}.presence-absent{border-color:#bd365b}.presence-unknown{opacity:.85}

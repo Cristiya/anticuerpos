@@ -143,6 +143,8 @@
       'lobby.waiting': 'Esperando a que el anfitrión empiece la partida…',
       'btn.leaveLobby': 'Salir de la sala',
       'badge.host': 'Anfitrión', 'badge.bot': 'CPU',
+      'presence.info':'Tras 60 segundos sin señal, una CPU juega temporalmente por ti. Recuperas tu asiento al volver.', 'presence.online':'Conectado', 'presence.waiting':'Reconectando', 'presence.absent':'Ausente · CPU', 'presence.joining':'Conectando', 'presence.unknown':'Sin confirmar',
+      'log.cpuSubstitute':'La CPU juega por {a}.',
 
       /* partida */
       'turn.of': 'Turno de <b>{n}</b>', 'turn.you': '<b>Tu turno</b>', 'turn.over': 'Partida terminada',
@@ -279,7 +281,7 @@
       'bots': 'Dr. Patógeno|Dra. Antígena|Dr. Bacilo|Dra. Espora',
       'online.notConfigured': 'El online todavía no está configurado (falta firebase-config.js). Mira las instrucciones del proyecto.',
       'online.creating': 'Creando sala…', 'online.createFail': 'No se pudo crear la sala: {m}',
-      'online.codeLen': 'Escribe el código de 4 letras/números.', 'online.joining': 'Entrando a la sala…',
+      'online.codeLen': 'Escribe el código de 4 caracteres o P-XXXX.', 'online.joining': 'Entrando a la sala…',
       'online.notFound': 'No existe ninguna sala con ese código.', 'online.started': 'Esa partida ya ha empezado.',
       'online.full': 'La sala ya está llena (máximo 5).', 'online.joinFail': 'No se pudo entrar a la sala: {m}',
       'online.reconnecting': 'Recuperando conexión… La partida está en pausa.', 'online.version': 'Esta partida usa reglas incompatibles. Actualiza Anticuerpos.',
@@ -426,6 +428,8 @@
       'lobby.waiting': 'Waiting for the host to start the game…',
       'btn.leaveLobby': 'Leave room',
       'badge.host': 'Host', 'badge.bot': 'CPU',
+      'presence.info':'After 60 seconds without a signal, a CPU temporarily plays for you. Return to reclaim your seat.', 'presence.online':'Connected', 'presence.waiting':'Reconnecting', 'presence.absent':'Away · CPU', 'presence.joining':'Connecting', 'presence.unknown':'Unconfirmed',
+      'log.cpuSubstitute':'The CPU plays for {a}.',
 
       'turn.of': '<b>{n}</b>’s turn', 'turn.you': '<b>Your turn</b>', 'turn.over': 'Game over',
       'turn.waiting': 'Waiting…', 'turn.syncing': 'Syncing…', 'slot.target': 'Valid target', 'hand.scroll': 'Scroll to see all cards ↔',
@@ -558,7 +562,7 @@
       'bots': 'Dr. Pathogen|Dr. Antigen|Dr. Bacillus|Dr. Spore',
       'online.notConfigured': 'Online play isn’t configured yet (firebase-config.js is missing). See the project instructions.',
       'online.creating': 'Creating room…', 'online.createFail': 'Couldn’t create the room: {m}',
-      'online.codeLen': 'Enter the 4-character code.', 'online.joining': 'Joining room…',
+      'online.codeLen': 'Enter the 4-character code or P-XXXX.', 'online.joining': 'Joining room…',
       'online.notFound': 'There is no room with that code.', 'online.started': 'That game has already started.',
       'online.full': 'The room is full (max 5).', 'online.joinFail': 'Couldn’t join the room: {m}',
       'online.reconnecting': 'Reconnecting… The match is paused.', 'online.version': 'This match uses incompatible rules. Update Anticuerpos.',

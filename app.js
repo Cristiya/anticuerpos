@@ -136,6 +136,7 @@
   function isHumanTurn(){
     if(!state || state.over || glovePending() || currentPlayer().id!==MY_ID) return false;
     if(GAME_MODE==='online'){
+      if(state.onlineProtocol===2 && !presenceCanPlay()) return false;
       var p=me(), expected=state.handCounts && state.handCounts[MY_ID];
       if(onlinePending || !onlineRoomFresh || !myHandReady || !p || !p.hand || (typeof expected==='number' && p.hand.length!==expected)) return false;
     }
@@ -2169,7 +2170,7 @@
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
       return '<div class="oppcard'+active+'"'+(active?' aria-current="true"':'')+'>'+
-        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+powerDescription(powerOf(p))+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
+        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+powerDescription(powerOf(p))+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+(GAME_MODE==='online'&&state.onlineProtocol===2&&!p.isBot?presenceBadge(p.id):'')+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
     }).join('');
@@ -2276,7 +2277,7 @@
      persona, el anfitrión puede saltarlo. No hay detección de "desconectado": es una decisión suya. */
   var SKIP_DELAY_MS = 20000, turnKey = null, turnSince = 0, skipTimer = null;
   function skipTarget(){
-    if(GAME_MODE!=='online' || !isOnlineHost || !state || state.over || onlinePending || !onlineRoomFresh){
+    if(GAME_MODE!=='online' || !isOnlineHost || !state || state.over || state.onlineProtocol===2 || onlinePending || !onlineRoomFresh){
       turnKey=null; clearTimeout(skipTimer); return null;
     }
     var key = state.matchId+'|'+state.turnCount+'|'+(state.revision||0)+'|'+(state.gloveFor||[]).join(',');
@@ -2593,7 +2594,7 @@
       /* revancha: el anfitrión devuelve la sala al lobby con los mismos jugadores (las CPU se quedan) */
       rb.disabled = true;
       if(!onlineRoomRef) return;
-      onlineRoomRef.update({status:'lobby', gameState:firebase.firestore.FieldValue.delete()}).catch(function(err){
+      onlineRoomRef.update(Object.assign({status:'lobby',gameState:firebase.firestore.FieldValue.delete()},state.onlineProtocol===2?{gameStartedAt:firebase.firestore.FieldValue.delete()}:{})).catch(function(err){
         rb.disabled = false; toast(T('online.syncFail',{m:err.message}));
       });
     });
@@ -2881,7 +2882,7 @@
   function applyInvite(){
     var code = '';
     try{ var q = new URLSearchParams(location.search); code = String(q.get('sala')||q.get('room')||'').trim().toUpperCase(); }catch(e){}
-    if(!/^[A-Z0-9]{4}$/.test(code)) return null;
+    if(!validOnlineCode(code)) return null;
     document.querySelector('#modeSelect button[data-mode="online"]').click();
     document.getElementById('joinRow').hidden = false;
     document.getElementById('codeInput').value = code;
@@ -2945,9 +2946,16 @@
 
   /* La versión actual conserva el protocolo de las salas existentes. No interpretar
      reglas futuras con el motor antiguo; la exclusión de clientes antiguos requerirá otro espacio de salas. */
-  function supportedOnlineGame(gs){
-    return !!gs && (gs.onlineProtocol===undefined || gs.onlineProtocol===1)
-      && (gs.powerRules===undefined || gs.powerRules===1);
+  function supportedOnlineGame(gs,code){
+    return !!gs && (isPresenceRoom(code) ? gs.onlineProtocol===2 && gs.powerRules===1 :
+      (gs.onlineProtocol===undefined || gs.onlineProtocol===1) && (gs.powerRules===undefined || gs.powerRules===1));
+  }
+  function isPresenceRoom(code){return /^P-[A-HJ-NP-Z2-9]{4}$/.test(code||'');}
+  function validOnlineCode(code){return /^[A-HJ-NP-Z2-9]{4}$/.test(code||'') || isPresenceRoom(code);}
+  function presenceEndpoint(){
+    var url=window.ANTICUERPOS_PRESENCE_URL;
+    return typeof url==='string' && (/^https:\/\//.test(url) ||
+      (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/(localhost|127\.0\.0\.1):5001\//.test(url))) ? url : null;
   }
   var onlineListenerEpoch=0, onlineRetryTimer=null, onlineRetryCount=0, onlineJoining=false;
   function cancelOnlineRetry(){
@@ -2973,6 +2981,105 @@
       subscribeOnlineRoom();
     },delay);
   }
+  // Presencia V2: solo salas P-XXXX y función configurada. La hora se confirma con
+  // el latido propio; jamás se autoriza una sustitución mediante el reloj del cliente.
+  var presenceUnsub=null,presenceTimer=null,presenceSession=0,presenceRows={},presenceFresh=false;
+  var presenceLastBeat=0,presenceBeatBusy=false,presenceOwnAt=null,presenceOwnSeen=null,presenceCpuBusy=false,presenceCpuAt=0;
+  var PRESENCE_BEAT_MS=15000,PRESENCE_GRACE_MS=60000;
+  function presenceMillis(t){return t&&typeof t.toMillis==='function'?t.toMillis():null;}
+  function presenceNow(){return presenceOwnSeen===null?null:presenceOwnSeen+Math.max(0,Date.now()-presenceOwnAt);}
+  function presenceStatus(id){
+    if(!presenceFresh || !onlineRoomFresh || !lastRoom) return 'unknown';
+    var now=presenceNow();if(now===null)return 'unknown';
+    var row=presenceRows[id], seen=row&&row.roomCreatedAt===lastRoom.createdAt?presenceMillis(row.seenAt):null;
+    var start=presenceMillis(lastRoom.gameStartedAt);
+    if(seen===null && start===null)return 'unknown';
+    // Antes del inicio una persona sin latido confirmado aún está conectándose.
+    var age=now-Math.max(seen===null?-Infinity:seen,start===null?-Infinity:start);
+    return age>=PRESENCE_GRACE_MS?'absent':seen===null?'joining':age>=30000?'waiting':'online';
+  }
+  function presenceBadge(id){
+    var status=presenceStatus(id);
+    return ' <span class="presence-badge presence-'+status+'">'+escapeHtml(T('presence.'+status))+'</span>';
+  }
+  function presenceCanPlay(){
+    var row=presenceRows[MY_ID],now=presenceNow(),seen=row&&presenceMillis(row.seenAt);
+    return !document.hidden && presenceFresh && onlineRoomFresh && !!lastRoom && row && row.roomCreatedAt===lastRoom.createdAt &&
+      now!==null && seen!==null && now-seen<PRESENCE_GRACE_MS;
+  }
+  function stopPresence(){
+    ++presenceSession;
+    if(presenceUnsub)presenceUnsub();
+    if(presenceTimer)clearInterval(presenceTimer);
+    presenceUnsub=null;presenceTimer=null;presenceRows={};presenceFresh=false;
+    presenceLastBeat=0;presenceBeatBusy=false;presenceOwnAt=null;presenceOwnSeen=null;presenceCpuBusy=false;presenceCpuAt=0;
+  }
+  function presenceRefreshUi(){
+    if(!onlineRoomRef || !lastRoom)return;
+    if(lastRoom.status==='lobby')renderLobby(lastRoom);
+    else if(state && GAME_MODE==='online'){render();onlineTurnHooks();}
+  }
+  function subscribePresence(){
+    if(!onlineRoomRef || !isPresenceRoom(onlineRoomCode))return;
+    if(presenceUnsub)presenceUnsub();
+    var ref=onlineRoomRef,session=presenceSession;
+    presenceUnsub=ref.collection('presence').onSnapshot({includeMetadataChanges:true},function(snap){
+      if(ref!==onlineRoomRef||session!==presenceSession)return;
+      presenceFresh=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
+      if(presenceFresh){
+        var rows={};snap.forEach(function(doc){rows[doc.id]=doc.data();});presenceRows=rows;
+        var own=rows[MY_ID],seen=own&&presenceMillis(own.seenAt);
+        if(own&&lastRoom&&own.roomCreatedAt===lastRoom.createdAt&&seen!==null&&seen!==presenceOwnSeen){
+          presenceOwnSeen=seen;presenceOwnAt=Date.now();
+        }
+      }
+      presenceRefreshUi();
+    },function(){
+      if(ref!==onlineRoomRef||session!==presenceSession)return;
+      presenceFresh=false;presenceUnsub=null;presenceRefreshUi();
+    });
+  }
+  function presenceTick(){
+    if(!onlineRoomRef||!isPresenceRoom(onlineRoomCode)||!lastRoom||!onlineRoomFresh||lastRoom.status==='over')return;
+    if(!presenceUnsub)subscribePresence();
+    if(!document.hidden&&!presenceBeatBusy&&Date.now()-presenceLastBeat>=PRESENCE_BEAT_MS){
+      var ref=onlineRoomRef,session=presenceSession;
+      presenceLastBeat=Date.now();presenceBeatBusy=true;
+      ref.collection('presence').doc(MY_ID).set({roomCreatedAt:lastRoom.createdAt,
+        seenAt:firebase.firestore.FieldValue.serverTimestamp(),expireAt:expiresIn(HAND_TTL_MS)}).then(done,done);
+      function done(){if(ref===onlineRoomRef&&session===presenceSession)presenceBeatBusy=false;}
+    }
+    requestAbsentCpu();
+  }
+  function startPresence(){
+    stopPresence();
+    subscribePresence();
+    presenceTimer=setInterval(function(){presenceTick();presenceRefreshUi();},5000);
+  }
+  function requestAbsentCpu(){
+    if(document.hidden||!isOnlineHost||!state||state.over||state.onlineProtocol!==2||!onlineRoomFresh||!presenceFresh||onlinePending||presenceCpuBusy)return;
+    if(Date.now()-presenceCpuAt<5000)return;
+    var ids=(state.gloveFor||[]).length?state.gloveFor:[currentPlayer().id];
+    var target=state.players.find(function(p){return !p.isBot&&p.id!==MY_ID&&ids.indexOf(p.id)!==-1&&presenceStatus(p.id)==='absent';});
+    var url=presenceEndpoint();if(!target||!url||!presenceCanPlay())return;
+    var ref=onlineRoomRef,session=presenceSession,req={room:onlineRoomCode,actor:target.id,
+      matchId:state.matchId,revision:state.revision,turnCount:state.turnCount};
+    presenceCpuBusy=true;presenceCpuAt=Date.now();
+    var user=firebase.auth().currentUser;
+    if(!user){presenceCpuBusy=false;return;}
+    var abort=typeof AbortController==='function'?new AbortController():null;
+    var timeout=setTimeout(function(){if(abort)abort.abort();},20000);
+    user.getIdToken().then(function(token){
+      if(ref!==onlineRoomRef||session!==presenceSession)return;
+      return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body:JSON.stringify({data:req}),signal:abort?abort.signal:undefined}).then(function(resp){if(!resp.ok)throw Error('CPU '+resp.status);return resp.json();});
+    }).catch(function(){/* reintento limitado en el siguiente tick; nunca se lee la mano ajena */}).then(function(){
+      clearTimeout(timeout);
+      if(ref===onlineRoomRef&&session===presenceSession)presenceCpuBusy=false;
+    });
+  }
+  window.addEventListener('online',function(){presenceLastBeat=0;presenceTick();});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){presenceLastBeat=0;presenceTick();}});
   function ensureFirebase(){
     if(fbDb) return fbDb;
     if(typeof firebase==='undefined') return null;
@@ -2981,6 +3088,10 @@
     try{
       if(!firebase.apps || !firebase.apps.length) firebase.initializeApp(cfg);
       fbDb = firebase.firestore();
+      if(window.ANTICUERPOS_EMULATORS===true && /^demo-/.test(cfg.projectId) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)){
+        firebase.auth().useEmulator('http://127.0.0.1:9099',{disableWarnings:true});
+        fbDb.useEmulator('127.0.0.1',8080);
+      }
       return fbDb;
     }catch(e){ console.error(e); return null; }
   }
@@ -3001,7 +3112,7 @@
   }
   function generateRoomCode(){
     var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    var s='';
+    var s=presenceEndpoint()?'P-':'';
     for(var i=0;i<4;i++) s += alphabet[Math.floor(Math.random()*alphabet.length)];
     return s;
   }
@@ -3056,7 +3167,8 @@
     var db = ensureFirebase();
     if(!db){ onlineHint(T('online.notConfigured'), true); return; }
     var code = (document.getElementById('codeInput').value||'').trim().toUpperCase();
-    if(code.length!==4){ onlineHint(T('online.codeLen'), true); return; }
+    if(!validOnlineCode(code)){ onlineHint(T('online.codeLen'), true); return; }
+    if(isPresenceRoom(code) && !presenceEndpoint()){onlineHint(T('online.version'),true);return;}
     MY_NAME = sanitizeName(document.getElementById('nameInput').value);
     localStorage.setItem('anticuerpos_name', MY_NAME);
     onlineJoining=true;
@@ -3068,7 +3180,7 @@
         return tx.get(ref).then(function(snap){
           if(!snap.exists) throw new Error('NOT_FOUND');
           var data = snap.data();
-          if(data.gameState && !supportedOnlineGame(data.gameState)) throw new Error('VERSION');
+          if(data.gameState && !supportedOnlineGame(data.gameState,code)) throw new Error('VERSION');
           var seats = data.seats||[];
           var already = seats.some(function(s){ return s.clientId===MY_ID; });
           /* quien ya estaba sentado puede volver a entrar aunque la partida haya empezado */
@@ -3114,6 +3226,7 @@
     cancelOnlineRetry(); onlineRetryCount=0;
     subscribeOnlineRoom();
     startHostWatch();
+    if(isPresenceRoom(onlineRoomCode)) startPresence();
   }
   function subscribeOnlineRoom(){
     if(!onlineRoomRef) return;
@@ -3140,11 +3253,12 @@
       if(!(data.seats||[]).some(function(s){return s.clientId===MY_ID;})){
         document.getElementById('overlayRoot').innerHTML=''; toast(T('online.kicked')); leaveOnlineRoomSilently(); state=null; goToSetup(); return;
       }
-      if(data.gameState && !supportedOnlineGame(data.gameState)){
+      if(data.gameState && !supportedOnlineGame(data.gameState,onlineRoomCode)){
         document.getElementById('overlayRoot').innerHTML=''; toast(T('online.version'),4000); leaveOnlineRoomSilently(); state=null; goToSetup(); return;
       }
       trackHost(data);
       onlineLatestData=data;
+      if(isPresenceRoom(onlineRoomCode)) presenceTick();
       if(data.status==='lobby'){
         if(document.getElementById('screenLobby').hidden){   /* revancha: vuelven todos a la sala */
           resetOnlineSync(); onlineRoomFresh=!snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
@@ -3185,6 +3299,7 @@
 
   function renderLobby(data){
     document.getElementById('roomCodeDisplay').textContent = onlineRoomCode;
+    document.getElementById('presenceInfo').hidden = !isPresenceRoom(onlineRoomCode);
     isOnlineHost = data.hostId===MY_ID;
     var seats = data.seats||[];
     if(!seats.some(function(s){ return s.clientId===MY_ID; })){
@@ -3196,7 +3311,7 @@
       var isHost = s.clientId===data.hostId;
       var canRemove = onlineRoomFresh && isOnlineHost && !isHost;
       return '<div class="seat-row">'+
-        '<span class="seat-name">'+escapeHtml(s.name)+(isHost?' <b class="host-badge">'+T('badge.host')+'</b>':'')+(s.isBot?' <b class="bot-badge">'+T('badge.bot')+'</b>':'')+'</span>'+
+        '<span class="seat-name">'+escapeHtml(s.name)+(isPresenceRoom(onlineRoomCode)&&!s.isBot?presenceBadge(s.clientId):'')+(isHost?' <b class="host-badge">'+T('badge.host')+'</b>':'')+(s.isBot?' <b class="bot-badge">'+T('badge.bot')+'</b>':'')+'</span>'+
         (canRemove? '<button class="seat-remove" data-id="'+s.clientId+'">✕</button>' : '')+
       '</div>';
     }).join('');
@@ -3262,12 +3377,17 @@
       });
       var gs = { matchId:Date.now(), revision:0, players:players, deck:deck, discard:[], turn:Math.floor(Math.random()*players.length), turnCount:0, log:[{k:'start', p:{}}], over:false, winnerId:null, handCounts:handCounts, gloveFor:[], difficulty:difficulty };
       /* las manos van a documentos privados (hands/{uid}); en la sala solo queda cuántas cartas tiene cada uno */
-      tx.update(ref, {status:'playing', gameState: gs});
+      var start={status:'playing',gameState:gs};
+      if(isPresenceRoom(ref.id)){
+        gs.onlineProtocol=2;gs.powerRules=1;start.gameStartedAt=firebase.firestore.FieldValue.serverTimestamp();
+      }
+      tx.update(ref,start);
       players.forEach(function(p){ tx.set(ref.collection('hands').doc(p.id), {cards: hands[p.id], expireAt: expiresIn(HAND_TTL_MS)}); });
     }); }).catch(function(err){ toast(T('online.startFail',{m:err.message})); });
   });
 
   function leaveOnlineRoomSilently(removeFromSeats){
+    stopPresence();
     ++onlineListenerEpoch; cancelOnlineRetry(); onlineRetryCount=0;
     if(onlineUnsub){ onlineUnsub(); onlineUnsub=null; }
     resetOnlineSync(); turnKey=null; clearTimeout(skipTimer);
@@ -3336,6 +3456,7 @@
     hostChangeAt = Date.now();
     hostTimer = setInterval(function(){
       if(!onlineRoomRef || !lastRoom || !onlineRoomFresh) return;
+      if(isPresenceRoom(onlineRoomCode) && document.hidden) return;
       if(isOnlineHost){
         if(lastRoom.status!=='over' && Date.now()-lastBeatAt>=HEARTBEAT_MS){
           lastBeatAt = Date.now();
@@ -3525,7 +3646,7 @@
   function respondGloveIfNeeded(){
     var pending = state.gloveFor || [];
     if(!pending.length) return;
-    if(pending.indexOf(MY_ID)>-1 && myHandReady) respondGlove(MY_ID, myHandCards.slice());
+    if(pending.indexOf(MY_ID)>-1 && myHandReady && (state.onlineProtocol!==2 || presenceCanPlay())) respondGlove(MY_ID, myHandCards.slice());
     if(isOnlineHost) pending.forEach(function(id){
       if(id!==MY_ID && botHandReady[id]) respondGlove(id, (botHands[id]||[]).slice());
     });
@@ -3543,6 +3664,7 @@
   }
   function onlineTurnHooks(){
     if(!state || state.over || onlinePending || !onlineRoomFresh) return;
+    if(state.onlineProtocol===2) requestAbsentCpu();
     respondGloveIfNeeded();
     if(glovePending()) return;   /* primero se descartan las manos, luego se roba y se juega */
     maybeDrawMyHand();
@@ -3647,7 +3769,7 @@
     if(!db) return;
     var savedRoom;
     try{savedRoom=localStorage.getItem('anticuerpos_room');}catch(e){return;}
-    if(!savedRoom || !/^[A-HJ-NP-Z2-9]{4}$/.test(savedRoom)) return;
+    if(!savedRoom || !validOnlineCode(savedRoom) || (isPresenceRoom(savedRoom)&&!presenceEndpoint())) return;
     var ref=db.collection('rooms').doc(savedRoom), uid;
     // No modificar la sesión local si el usuario ha iniciado/continuado una partida mientras llega la red.
     function stillIdle(){return !state&&!onlineRoomRef&&!onlineJoining&&!document.getElementById('screenSetup').hidden;}
@@ -3658,7 +3780,7 @@
       if(!snap||!stillIdle()||localStorage.getItem('anticuerpos_room')!==savedRoom)return;
       if(!snap.exists){localStorage.removeItem('anticuerpos_room');return;}
       var data=snap.data();
-      if(data.gameState && !supportedOnlineGame(data.gameState)){onlineHint(T('online.version'),true);return;}
+      if(data.gameState && !supportedOnlineGame(data.gameState,savedRoom)){onlineHint(T('online.version'),true);return;}
       var roster=data.seats||(data.gameState&&data.gameState.players)||[];
       if(!roster.some(function(s){return (s.clientId||s.id)===uid;})){localStorage.removeItem('anticuerpos_room');return;}
       MY_ID=uid; onlineRoomCode=savedRoom; onlineRoomRef=ref;

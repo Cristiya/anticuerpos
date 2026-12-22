@@ -49,6 +49,21 @@ service cloud.firestore {
       function before() { return resource.data; }
       function after() { return request.resource.data; }
       function isHost() { return me() == before().hostId; }
+      function v2Room() { return roomId.matches('^P-[A-HJ-NP-Z2-9]{4}$'); }
+      function presenceLive(uid) {
+        let p = get(/databases/$(database)/documents/rooms/$(roomId)/presence/$(uid)).data;
+        return p.roomCreatedAt == before().createdAt
+          && p.seenAt is timestamp
+          && p.seenAt > request.time - duration.value(60, 's');
+      }
+      function startTimeOk() {
+        return !v2Room() ? !('gameStartedAt' in after()) :
+          (before().status == 'lobby' && after().status == 'playing'
+            ? after().gameStartedAt == request.time
+            : after().status == 'lobby' ? !('gameStartedAt' in after())
+            : after().get('gameStartedAt',null) == before().get('gameStartedAt',null));
+      }
+
 
       function hostSame() { return after().hostId == before().hostId; }
       function pingSame() { return after().get('hostPing', null) == before().get('hostPing', null); }
@@ -62,7 +77,8 @@ service cloud.firestore {
 
       // La sala no cambia de fecha y solo tiene estos campos.
       function roomShape() {
-        return after().keys().hasOnly(['status', 'hostId', 'hostPing', 'expireAt', 'seats', 'uids', 'createdAt', 'gameState'])
+        return after().keys().hasOnly(['status', 'hostId', 'hostPing', 'expireAt', 'seats', 'uids', 'createdAt', 'gameState', 'gameStartedAt'])
+          && startTimeOk()
           && after().createdAt == before().createdAt
           && after().seats is list && after().seats.size() <= 5
           && after().uids is list;
@@ -121,7 +137,7 @@ service cloud.firestore {
           && game().players.size() == after().seats.size()
           && game().turn is int && game().turn >= 0 && game().turn < game().players.size()
           && game().turnCount is int && game().turnCount >= 0
-          && game().get('onlineProtocol',1) == 1 && game().get('powerRules',1) == 1
+          && game().get('onlineProtocol',1) == (v2Room() ? 2 : 1) && game().get('powerRules',1) == 1
           && game().get('revision',0) is int && game().get('revision',0) >= 0
           && game().deck is list && game().deck.size() <= 73
           && game().discard is list && game().discard.size() <= 73
@@ -176,7 +192,7 @@ service cloud.firestore {
           && validMoveShape()
           && oldGame().gloveFor.size() == 0
           && (
-            before().gameState.players[before().gameState.turn].id == me()
+            (before().gameState.players[before().gameState.turn].id == me() && (!v2Room() || presenceLive(me())))
             || (isHost() && before().gameState.players[before().gameState.turn].isBot == true)
           );
       }
@@ -197,13 +213,17 @@ service cloud.firestore {
               || (after().gameState.gloveFor.size() == 0
                   && after().gameState.turn == (before().gameState.turn + 1) % before().gameState.players.size()
                   && after().gameState.turnCount == before().gameState.turnCount + 1))
-          && (isHost() || (me() in before().gameState.gloveFor && !(me() in after().gameState.gloveFor)));
+          && ((isHost() && (!v2Room() ||
+              (before().gameState.gloveFor.removeAll(after().gameState.gloveFor)[0].matches('^bot_.*')
+               && !(before().gameState.gloveFor.removeAll(after().gameState.gloveFor)[0] in before().uids))))
+            || (me() in before().gameState.gloveFor && !(me() in after().gameState.gloveFor)
+                && (!v2Room() || presenceLive(me()))));
 
       }
 
       // El anfitrion salta el turno de un jugador que no responde: solo avanza el turno una posicion.
       function isHostSkip() {
-        return isHost()
+        return !v2Room() && isHost()
           && before().status == 'playing' && after().status == 'playing'
           && after().seats == before().seats
           && after().uids == before().uids
@@ -251,7 +271,7 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if signedIn()
-        && roomId.matches('^[A-HJ-NP-Z2-9]{4}$')
+        && (roomId.matches('^[A-HJ-NP-Z2-9]{4}$') || v2Room())
         && after().keys().hasOnly(['status', 'hostId', 'hostPing', 'expireAt', 'seats', 'uids', 'createdAt'])
         && after().status == 'lobby'
         && after().hostId == me()
@@ -273,6 +293,21 @@ service cloud.firestore {
 
       // Solo el anfitrion puede cerrar la sala, empezada o no.
       allow delete: if signedIn() && isHost();
+
+      // Presencia separada: únicamente cada participante registra su propio latido del servidor.
+      match /presence/{ownerId} {
+        function presenceRoom() { return get(/databases/$(database)/documents/rooms/$(roomId)).data; }
+        function member() { return signedIn() && v2Room() && me() in presenceRoom().uids; }
+        allow read: if member();
+        allow create, update: if member() && me() == ownerId
+          && presenceRoom().status in ['lobby','playing']
+          && request.resource.data.keys().hasOnly(['roomCreatedAt','seenAt','expireAt'])
+          && request.resource.data.roomCreatedAt == presenceRoom().createdAt
+          && request.resource.data.seenAt == request.time
+          && request.resource.data.expireAt > request.time + duration.value(11,'h')
+          && request.resource.data.expireAt < request.time + duration.value(13,'h');
+        allow delete: if false;
+      }
 
       // Manos privadas: rooms/{sala}/hands/{uid}. Solo las lee su propietario (y el anfitrion, las de las CPUs).
       match /hands/{ownerId} {

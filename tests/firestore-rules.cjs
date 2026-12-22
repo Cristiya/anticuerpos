@@ -1,7 +1,7 @@
 // Execute ONLY with the Firestore emulator (never production).
 const fs=require('node:fs');
 const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
-const {doc,setDoc,getDoc,updateDoc,writeBatch,serverTimestamp}=require('firebase/firestore');
+const {doc,setDoc,getDoc,updateDoc,writeBatch,serverTimestamp,Timestamp}=require('firebase/firestore');
 const assert=require('node:assert/strict');
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('FIRESTORE_EMULATOR_HOST missing: use the emulator');
 const projectId='demo-anticuerpos-rules';
@@ -39,6 +39,24 @@ const roomPath='rooms/ABCD', handPath=roomPath+'/hands/host';
   await assertFails(setDoc(doc(host,'ranking/host'),{name:'Player',tower:100,streak:1,updatedAt:serverTimestamp()}));
   await assertSucceeds(setDoc(doc(host,'ranking/host'),{name:'Player',tower:1,streak:1,updatedAt:serverTimestamp()}));
   await assertFails(setDoc(doc(host,'verifiedRanking/host'),{tower:99}));
+  const v2Path='rooms/P-ABCD', v2Game={...initial,onlineProtocol:2,powerRules:1};
+  await env.withSecurityRulesDisabled(async context=>{
+   const db=context.firestore();
+   await setDoc(doc(db,v2Path),{...room,gameState:v2Game,gameStartedAt:Timestamp.fromMillis(Date.now()-120000)});
+   await setDoc(doc(db,v2Path+'/hands/guest'),{cards:[brain]});
+  });
+  const v2=doc(host,v2Path), own=doc(host,v2Path+'/presence/host');
+  const heartbeat={roomCreatedAt:100,seenAt:serverTimestamp(),expireAt:Timestamp.fromMillis(Date.now()+12*3600*1000)};
+  await assertFails(setDoc(doc(guest,v2Path+'/presence/host'),heartbeat));
+  await assertFails(setDoc(doc(outsider,v2Path+'/presence/outsider'),heartbeat));
+  await assertFails(getDoc(doc(outsider,v2Path+'/presence/host')));
+  await assertFails(setDoc(own,{...heartbeat,seenAt:Timestamp.fromMillis(0)}));
+  await assertFails(updateDoc(v2,{'gameState.turnCount':1,'gameState.revision':1}));
+  await assertSucceeds(setDoc(own,heartbeat));
+  await assertSucceeds(getDoc(doc(guest,v2Path+'/presence/host')));
+  await assertFails(getDoc(doc(host,v2Path+'/hands/guest')));
+  await assertSucceeds(updateDoc(v2,{'gameState.turnCount':1,'gameState.revision':1,'gameState.turn':1}));
+  await assertFails(updateDoc(v2,{'gameState.turn':0,'gameState.turnCount':2}));
   console.log('Firestore rules OK');
  } finally{await env.cleanup();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

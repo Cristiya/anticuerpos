@@ -5,14 +5,14 @@ let now=1000,seq=0,timers=new Map(),listener,applied=0,lobbies=0,leaves=0,unsubs
 const room={onSnapshot(opts,ok,error){assert.equal(opts.includeMetadataChanges,true);listener={ok,error};return ()=>unsubs++}};
 const gs={matchId:42,revision:0,turnCount:1,turn:0,players:[{id:'p',name:'P'},{id:'r',name:'R'}],gloveFor:[]};
 const data={status:'playing',hostId:'p',seats:[{clientId:'p'},{clientId:'r'}],gameState:gs};
-const ctx={onlineRoomRef:room,onlineUnsub:null,onlineRoomFresh:false,onlineLatestData:null,onlineConfirmed:null,onlinePending:null,
+const ctx={onlineRoomCode:'ABCD',onlineRoomRef:room,onlineUnsub:null,onlineRoomFresh:false,onlineLatestData:null,onlineConfirmed:null,onlinePending:null,
   MY_ID:'p',GAME_MODE:'online',isOnlineHost:true,state:gs,myHandReady:true,botHandReady:{},lastRoom:data,
   Date:{now:()=>now},setTimeout(fn,delay){const id=++seq;timers.set(id,{fn,delay});return id},clearTimeout:id=>timers.delete(id),
   render:()=>renders++,renderActionBar(){},renderLobby:()=>lobbies++,toast(){},T:k=>k,
   startHandListeners(){ctx.myHandReady=false},trackHost(d){ctx.lastRoom=d},applyOnlineRoomState(){applied++},settleOnlineWrite(){},
   onlineClone:v=>JSON.parse(JSON.stringify(v)),leaveOnlineRoomSilently(){leaves++;ctx.onlineRoomRef=null},goToSetup(){},
   document:{getElementById:()=>({hidden:true,innerHTML:''})},glovePending:()=>false,currentPlayer:()=>ctx.state.players[ctx.state.turn]};
-vm.runInNewContext(part('  function supportedOnlineGame','  function ensureFirebase')+part('  function subscribeOnlineRoom','  function applyOnlineRoomState')+part('  var SKIP_DELAY_MS','  function skipAbsent'),ctx);
+vm.runInNewContext(part('  function supportedOnlineGame','  // Presencia V2')+part('  function subscribeOnlineRoom','  function applyOnlineRoomState')+part('  var SKIP_DELAY_MS','  function skipAbsent'),ctx);
 function snap(d,fromCache=false,exists=true){return {exists,metadata:{fromCache,hasPendingWrites:false},data:()=>d}}
 function runTimer(){const id=ctx.onlineRetryTimer;const t=timers.get(id);assert.ok(t);timers.delete(id);t.fn();return t.delay}
 assert.equal(ctx.supportedOnlineGame(gs),true);

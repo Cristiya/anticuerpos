@@ -8,3 +8,6 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "8242325842",
   appId: "1:8242325842:web:5e653703ca609054e5728b"
 };
+
+// Activar solamente después de validar/desplegar reglas y función en el proyecto elegido.
+// window.ANTICUERPOS_PRESENCE_URL = 'https://europe-west1-PROYECTO.cloudfunctions.net/substituteAbsent';

@@ -83,7 +83,7 @@
         <button class="btn-secondary" id="btnShowJoin" aria-expanded="false" aria-controls="joinRow" data-i18n="btn.join">Unirse a una sala</button>
       </div>
       <div id="joinRow" hidden>
-        <input class="text-input code-input" id="codeInput" data-i18n-aria="code.ph" aria-label="Código" maxlength="4" placeholder="CÓDIGO" data-i18n-ph="code.ph" autocomplete="off">
+        <input class="text-input code-input" id="codeInput" data-i18n-aria="code.ph" aria-label="Código" maxlength="6" placeholder="CÓDIGO" data-i18n-ph="code.ph" autocomplete="off">
         <button class="btn-primary" id="btnJoinRoom" data-i18n="btn.enter">Entrar a la sala</button>
       </div>
       <p class="hint" id="onlineHint"></p>
@@ -116,6 +116,7 @@
       <p class="hint" data-i18n="lobby.share">Comparte este código con tus amigos para que se unan desde su móvil.</p>
       <button class="btn-secondary btn-share" id="btnShare" data-i18n="btn.share">Compartir enlace</button>
       <div class="seats" id="seatsList"></div>
+      <p class="hint" id="presenceInfo" data-i18n="presence.info" hidden>Tras 60 segundos sin señal, una CPU juega temporalmente por ti. Recuperas tu asiento al volver.</p>
       <div class="lobby-actions" id="lobbyHostActions">
         <div class="field-label" id="lobbyDiffLabel" data-i18n="diff.lobby">Dificultad de las CPU</div>
         <div class="segmented" id="lobbyDiff" role="group" aria-labelledby="lobbyDiffLabel">
