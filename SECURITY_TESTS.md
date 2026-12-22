@@ -150,3 +150,33 @@ Las salas nuevas de presencia tienen código `P-XXXX`; las salas de cuatro carac
 4. Probar Android en dos dispositivos y comparar latencia/coste de latidos y funciones. Solo después, desplegar reglas y función en el proyecto adecuado (requiere confirmar configuración/facturación), configurar la URL HTTPS del endpoint propio y activar el protocolo para las nuevas salas. No usar una URL de terceros: el cliente envía el token Firebase Auth.
 
 Pruebas realizadas: las 10 suites Node precedentes y `tests/presence.cjs` (11/11) pasan, con reloj simulado, autorización lógica, expiración, reconexión, conservación de identidad y mano privada, rechazo de replay y ejecución de CPU en los tres niveles. La comprobación de sintaxis JavaScript pasa. Las pruebas de emulador añaden latidos falsificados, lectura de presencia por terceros, escritura sin latido y lectura de mano humana por anfitrión, pero **no se han ejecutado**. El contrato de reglas solo verifica estructura; no sustituye al compilador. No hay prueba real de red, navegador, Android ni despliegue.
+
+## Validación de diciembre de 2026: emuladores reales y salas equilibradas
+
+En esta revisión se instalaron Firebase CLI 14.27.0, Firebase SDK 11.10.0, Rules Unit Testing 4.0.1, Functions 6.6.0 y Java 21. El emulador de Firestore 1.19.8 compiló las reglas. Las pruebas revelaron que las reglas previas superaban el máximo de 1.000 expresiones en actualizaciones legítimas. Se almacenan referencias a mapas en variables locales y se elige la rama apropiada según el estado de sala. En el reparto inicial se comprueba la correspondencia asiento/jugador; durante las jugadas se mantiene la identidad y tamaño de la lista, con asientos inmutables. No se eliminan las restricciones de identidad o estado.
+
+Resultados verificados con el proyecto **demo-anticuerpos-rules**:
+- Reglas de Firestore: PASAN, incluidas manos privadas, turnos ajenos, ranking, latidos falsificados, revisión y protocolo inmutables, y creación y jugada real con cinco asientos. Las denegaciones esperadas aparecen en los logs.
+- Chromium headless, dos perfiles independientes a 390x844 contra Auth y Firestore locales: PASA creación B-XXXX, unión, reparto de 3 cartas a cada cliente, denial de lectura de la mano humana rival, sustitución y vuelta mediante el mismo UID, y descarte realizado por el jugador reincorporado. Se cerró el navegador invitado y se envejecieron las fechas de la partida y latido mediante el Admin SDK de pruebas para simular los 60 s; no es una medición de tiempo real de 60 s.
+- El emulador oficial de Functions cargó y anunció `substituteAbsent`, pero al atender peticiones falló con EPERM sobre un socket Unix del entorno. Para completar la prueba sin acceso a producción se utilizó el adaptador **exclusivo de pruebas localhost** de `tests/browser-online.cjs`, que verifica el ID token con Auth emulado y llama al controlador exportado `substituteAbsent.run`, usando Firestore Admin SDK real contra el emulador. Solo se devuelve el resultado del controlador. El adaptador no forma parte del servicio desplegable. La integración con el transporte oficial de Functions queda pendiente, igual que Android real.
+- Las 11 suites Node anteriores vuelven a pasar. La generación del motor incluye las mismas reglas de los doctores para la CPU de sustitución y el cliente.
+
+Nuevas salas **B-XXXX** (cuando se configure el endpoint) usan `onlineProtocol:2` y `powerRules:2`; las salas **P-XXXX** mantienen `powerRules:1`. Las salas anteriores de cuatro caracteres también conservan su comportamiento. El prefijo codifica la versión de equilibrio, se valida en cliente, reglas y backend, y se impide cambiarla en una partida. No se migra una partida en curso. El endpoint de producción sigue sin configurar y por tanto las salas B-XXXX no se crean en producción todavía.
+
+Reproducción desde la raíz en un entorno con Node 22, Java 21 y acceso a npm:
+```sh
+npm install
+npm ci --prefix functions
+npx playwright install chromium
+npm run build:engine
+npm test
+npm run test:rules
+npm run test:online
+```
+Si el entorno bloquea los sockets Unix de Functions, el adaptador de prueba permite validar el controlador sin simular Firestore/Auth:
+```sh
+AC_TEST_FUNCTION_ADAPTER=1 npx firebase emulators:exec --project demo-anticuerpos-rules --only firestore,auth "node tests/browser-online.cjs"
+```
+En PowerShell, definir primero `$env:AC_TEST_FUNCTION_ADAPTER="1"`. Para usar un Chromium existente indicar la ruta en `CHROMIUM_PATH`. No ejecutar el adaptador con datos reales. Se incluye un lockfile de Functions; las dependencias de desarrollo de la raíz fijan las versiones directas, pero aún no su lockfile.
+
+No se ha cambiado `main`, desplegado Firebase ni publicado nueva versión Android. Antes de activar la URL HTTPS propia: ejecutar el transporte oficial de Functions en un entorno compatible, probar interrupciones reales de red, traspaso de anfitrión, revancha y partidas de 2–5 jugadores en Android, confirmar facturación/TTL y revisar seguridad integral. La presencia y el equilibrio han quedado preparados, no habilitados en producción.

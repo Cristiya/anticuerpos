@@ -57,6 +57,33 @@ const roomPath='rooms/ABCD', handPath=roomPath+'/hands/host';
   await assertFails(getDoc(doc(host,v2Path+'/hands/guest')));
   await assertSucceeds(updateDoc(v2,{'gameState.turnCount':1,'gameState.revision':1,'gameState.turn':1}));
   await assertFails(updateDoc(v2,{'gameState.turn':0,'gameState.turnCount':2}));
+  const bPath='rooms/B-ABCD';
+  await env.withSecurityRulesDisabled(async context=>{
+   const db=context.firestore();
+   await setDoc(doc(db,bPath),{...room,gameState:{...v2Game,powerRules:2},gameStartedAt:Timestamp.fromMillis(Date.now()-120000)});
+  });
+  const balanced=doc(host,bPath);
+  await assertSucceeds(setDoc(doc(host,bPath+'/presence/host'),heartbeat));
+  await assertFails(updateDoc(balanced,{'gameState.turnCount':1,'gameState.revision':1,'gameState.powerRules':1}));
+  await assertSucceeds(updateDoc(balanced,{'gameState.turnCount':1,'gameState.revision':1,'gameState.turn':1}));
+  // Five seats: the full validation used to exceed the expression budget.
+  const largePath='rooms/B-WXYZ';
+  const bigSeats=[room.seats[0],...Array.from({length:4},(_,i)=>({clientId:'bot_'+i,name:'Bot '+i,isBot:true}))];
+  const bigPlayers=bigSeats.map(s=>({id:s.clientId,name:s.name,isBot:s.isBot,board:{...blank},wasInfected:false}));
+  const counts=Object.fromEntries(bigSeats.map(s=>[s.clientId,3]));
+  await env.withSecurityRulesDisabled(async context=>{
+   const db=context.firestore();
+   await setDoc(doc(db,largePath),{hostId:'host',status:'lobby',createdAt:100,seats:bigSeats,uids:['host']});
+  });
+  const large=doc(host,largePath);
+  await assertSucceeds(setDoc(doc(host,largePath+'/presence/host'),heartbeat));
+  const largeGame={...v2Game,powerRules:2,players:bigPlayers,handCounts:counts,deck:[],turn:0,turnCount:0};
+  const startBatch=writeBatch(host);
+  startBatch.update(large,{gameStartedAt:serverTimestamp(),status:'playing',gameState:largeGame});
+  for(const seat of bigSeats)startBatch.set(doc(host,largePath+'/hands/'+seat.clientId),{cards:[heart,brain,{id:26,type:'organ',color:'lung'}]});
+  await assertSucceeds(startBatch.commit());
+  console.log('Five-seat start OK');
+  await assertSucceeds(updateDoc(large,{'gameState.turnCount':1,'gameState.revision':1,'gameState.turn':1}));
   console.log('Firestore rules OK');
  } finally{await env.cleanup();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

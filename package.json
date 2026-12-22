@@ -1,0 +1,16 @@
+{
+  "name": "anticuerpos-validation",
+  "private": true,
+  "scripts": {
+    "test": "node tests/balance.cjs && node tests/doctors.cjs && node tests/interface.cjs && node tests/local-save.cjs && node tests/online-sync.cjs && node tests/online-recovery.cjs && node tests/performance-backup.cjs && node tests/progress.cjs && node tests/ranking.cjs && node tests/stability.cjs && node tests/presence.cjs",
+    "test:rules": "firebase emulators:exec --project demo-anticuerpos-rules --only firestore \"node tests/firestore-rules.cjs\"",
+    "test:online": "firebase emulators:exec --project demo-anticuerpos-rules --only firestore,auth,functions \"node tests/firestore-rules.cjs && node tests/browser-online.cjs\"",
+    "build:engine": "node functions/build-engine.cjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.10.0",
+    "firebase-tools": "14.27.0",
+    "playwright": "1.62.1"
+  }
+}

@@ -49,7 +49,7 @@ service cloud.firestore {
       function before() { return resource.data; }
       function after() { return request.resource.data; }
       function isHost() { return me() == before().hostId; }
-      function v2Room() { return roomId.matches('^P-[A-HJ-NP-Z2-9]{4}$'); }
+      function v2Room() { return roomId.matches('^[PB]-[A-HJ-NP-Z2-9]{4}$'); }
       function presenceLive(uid) {
         let p = get(/databases/$(database)/documents/rooms/$(roomId)/presence/$(uid)).data;
         return p.roomCreatedAt == before().createdAt
@@ -110,60 +110,67 @@ service cloud.firestore {
 
       function game() { return after().gameState; }
       function oldGame() { return before().gameState; }
-      function playerSeat(i) {
-        return i >= game().players.size() ||
-          (game().players[i].id == after().seats[i].clientId
-            && game().players[i].isBot == after().seats[i].isBot);
+      // Cache local maps: repeated nested function evaluation can exceed Firestore's
+      // 1,000-expression limit even on valid moves.
+      function playerSeat(players, seats, i) {
+        return i >= players.size() ||
+          (players[i].id == seats[i].clientId && players[i].isBot == seats[i].isBot);
       }
-      function samePlayer(i) {
-        return i >= game().players.size() ||
-          (game().players[i].id == oldGame().players[i].id
-            && game().players[i].isBot == oldGame().players[i].isBot
-            && game().players[i].name == oldGame().players[i].name);
+      function sameIdentity(p, previous) {
+        return p.id == previous.id && p.isBot == previous.isBot && p.name == previous.name;
+      }
+      function samePlayer(players, oldPlayers, i) {
+        return i >= players.size() || sameIdentity(players[i],oldPlayers[i]);
       }
       function validOrgan(board, color) {
-        return board[color] is map
-          && board[color].status in ['healthy','vaccinated','immune'];
+        return board[color] is map && board[color].status in ['healthy','vaccinated','immune'];
       }
-      function validWinner() {
-        let winner = game().players[oldGame().turn];
-        return game().winnerId == winner.id
-          && validOrgan(winner.board,'heart') && validOrgan(winner.board,'brain')
-          && validOrgan(winner.board,'lung') && validOrgan(winner.board,'kidney');
+      function validWinner(g, old) {
+        let winner = g.players[old.turn];
+        let board = winner.board;
+        return g.winnerId == winner.id
+          && validOrgan(board,'heart') && validOrgan(board,'brain')
+          && validOrgan(board,'lung') && validOrgan(board,'kidney');
       }
-      function gameShape() {
-        return game() is map && game().players is list
-          && game().players.size() >= 2 && game().players.size() <= 5
-          && game().players.size() == after().seats.size()
-          && game().turn is int && game().turn >= 0 && game().turn < game().players.size()
-          && game().turnCount is int && game().turnCount >= 0
-          && game().get('onlineProtocol',1) == (v2Room() ? 2 : 1) && game().get('powerRules',1) == 1
-          && game().get('revision',0) is int && game().get('revision',0) >= 0
-          && game().deck is list && game().deck.size() <= 73
-          && game().discard is list && game().discard.size() <= 73
-          && game().log is list && game().log.size() <= 40
-          && game().gloveFor is list && game().gloveFor.size() <= 5
-          && game().handCounts is map && game().handCounts.size() == game().players.size()
-          && game().over is bool && game().over == (after().status == 'over')
-          && (game().over || game().winnerId == null)
-          && playerSeat(0) && playerSeat(1) && playerSeat(2) && playerSeat(3) && playerSeat(4);
+      function gameShape(g, seats, status) {
+        let players = g.players;
+        let size = players.size();
+        return g is map && players is list
+          && size >= 2 && size <= 5 && size == seats.size()
+          && g.turn is int && g.turn >= 0 && g.turn < size
+          && g.turnCount is int && g.turnCount >= 0
+          && g.get('onlineProtocol',1) == (v2Room() ? 2 : 1) && g.get('powerRules',1) == (roomId.matches('^B-[A-HJ-NP-Z2-9]{4}$') ? 2 : 1)
+          && g.get('revision',0) is int && g.get('revision',0) >= 0
+          && g.deck is list && g.deck.size() <= 73
+          && g.discard is list && g.discard.size() <= 73
+          && g.log is list && g.log.size() <= 40
+          && g.gloveFor is list && g.gloveFor.size() <= 5
+          && g.handCounts is map && g.handCounts.size() == size
+          && g.over is bool && g.over == (status == 'over')
+          && (g.over || g.winnerId == null);
       }
-      function validMoveShape() {
-        return gameShape()
-          && game().players.size() == oldGame().players.size()
-          && game().get('matchId',null) == oldGame().get('matchId',null)
-          && game().get('difficulty','normal') == oldGame().get('difficulty','normal')
-          && game().get('onlineProtocol',1) == oldGame().get('onlineProtocol',1)
-          && game().get('powerRules',1) == oldGame().get('powerRules',1)
-          && game().get('revision',0) >= oldGame().get('revision',0)
-          && game().get('revision',0) <= oldGame().get('revision',0) + 1
-          && samePlayer(0) && samePlayer(1) && samePlayer(2) && samePlayer(3) && samePlayer(4)
-          && (
-            (game().turnCount == oldGame().turnCount + 1
-             && (!game().over || validWinner()))
-            || (game().turnCount == oldGame().turnCount && !game().over
-              && game().diff(oldGame()).affectedKeys().hasOnly(['deck','discard','handCounts','log','revision']))
-          );
+      function validStartPlayers(g, seats) {
+        let players = g.players;
+        return playerSeat(players,seats,0) && playerSeat(players,seats,1)
+          && playerSeat(players,seats,2) && playerSeat(players,seats,3) && playerSeat(players,seats,4);
+      }
+      function validMoveShape(g, old, seats, status) {
+        let players = g.players;
+        let previous = old.players;
+        let revision = g.get('revision',0);
+        let oldRevision = old.get('revision',0);
+        return gameShape(g,seats,status)
+          && players.size() == previous.size()
+          && g.get('matchId',null) == old.get('matchId',null)
+          && g.get('difficulty','normal') == old.get('difficulty','normal')
+          && g.get('onlineProtocol',1) == old.get('onlineProtocol',1)
+          && g.get('powerRules',1) == old.get('powerRules',1)
+          && revision >= oldRevision && revision <= oldRevision + 1
+          && samePlayer(players,previous,0) && samePlayer(players,previous,1)
+          && samePlayer(players,previous,2) && samePlayer(players,previous,3) && samePlayer(players,previous,4)
+          && ((g.turnCount == old.turnCount + 1 && (!g.over || validWinner(g,old)))
+            || (g.turnCount == old.turnCount && !g.over
+              && g.diff(old).affectedKeys().hasOnly(['deck','discard','handCounts','log','revision'])));
       }
 
       // El anfitrion gestiona la sala en el lobby (CPUs, expulsar, empezar).
@@ -171,7 +178,7 @@ service cloud.firestore {
         return isHost() && before().status == 'lobby'
           && after().status in ['lobby', 'playing']
           && (after().status == 'lobby' || (after().seats == before().seats && after().uids == before().uids
-            && gameShape() && game().turnCount == 0 && !game().over));
+            && gameShape(game(),after().seats,after().status) && validStartPlayers(game(),after().seats) && game().turnCount == 0 && !game().over));
       }
 
       // Revancha: terminada la partida, el anfitrion devuelve la sala al lobby con los mismos jugadores.
@@ -184,17 +191,15 @@ service cloud.firestore {
 
       // Durante la partida solo escribe quien tiene el turno; el anfitrion mueve a las CPUs.
       function isPlayerMove() {
-        return before().status == 'playing'
-          && after().status in ['playing', 'over']
-          && after().seats == before().seats
-          && after().uids == before().uids
-          && after().gameState is map
-          && validMoveShape()
-          && oldGame().gloveFor.size() == 0
-          && (
-            (before().gameState.players[before().gameState.turn].id == me() && (!v2Room() || presenceLive(me())))
-            || (isHost() && before().gameState.players[before().gameState.turn].isBot == true)
-          );
+        let d = before();
+        let n = after();
+        let old = d.gameState;
+        let actor = old.players[old.turn];
+        return d.status == 'playing' && n.status in ['playing','over']
+          && n.seats == d.seats && n.uids == d.uids && n.gameState is map
+          && old.gloveFor.size() == 0
+          && ((actor.id == me() && (!v2Room() || presenceLive(me()))) || (isHost() && actor.isBot == true))
+          && validMoveShape(n.gameState,old,n.seats,n.status);
       }
 
       // Guante de Latex: la victima (o el anfitrion, por una CPU) descarta su mano y se quita de la lista.
@@ -282,14 +287,15 @@ service cloud.firestore {
         && after().seats[0].clientId == me()
         && after().seats[0].isBot == false;
 
+      function unchangedHostUpdate() {
+        return isHeartbeat() || (pingSame() && expireSame() &&
+          (before().status == 'lobby' ? (isJoining() || isLeaving() || isHostInLobby()) :
+           before().status == 'over' ? isRematch() :
+           before().status == 'playing' ?
+             (oldGame().gloveFor.size() > 0 ? isGloveResponse() : (isPlayerMove() || isHostSkip())) : false));
+      }
       allow update: if signedIn() && roomShape()
-        && ((hostSame()
-              && (isHeartbeat()
-                  || (pingSame() && expireSame()
-                      && (isJoining() || isLeaving() || isHostInLobby() || isRematch() || isPlayerMove()
-                          || isGloveResponse() || isHostSkip()))))
-            || isHostHandover()
-            || isHostTakeover());
+        && (hostSame() ? unchangedHostUpdate() : (isHostHandover() || isHostTakeover()));
 
       // Solo el anfitrion puede cerrar la sala, empezada o no.
       allow delete: if signedIn() && isHost();

@@ -8,3 +8,12 @@ keystore/
 
 # Configuracion local de las herramientas de pruebas
 .claude/
+
+# Dependencias y salidas de las pruebas locales
+node_modules/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+firebase-export-*/
+playwright-report/
+test-results/

@@ -23,6 +23,14 @@ for(const level of ['easy','normal','hard']){
  assert.equal(next.gameState.handCounts.guest,next.cards.length);assert.equal(next.gameState.handCounts.host,1);
  assert.ok(next.gameState.players.every(p=>!('hand' in p)));assert.ok(next.cards.length<=3);
 }
+// Same legal cure uses the original versus balanced immunologist cooldown in server CPU.
+for(const powerRules of [1,2]){
+ const g=game();g.powerRules=powerRules;g.randomSeed=932;g.deck=[];g.handCounts.guest=3;
+ g.players[1].board.brain={id:13,color:'brain',status:'infected',wild:false};
+ const result=cpu(g,'guest',[{id:22,type:'medicine',color:'brain'},{id:9,type:'medicine',color:'heart'},{id:35,type:'medicine',color:'lung'}]);
+ assert.equal(result.gameState.players[1].board.brain.status,'healthy');
+ assert.equal(result.gameState.players[1].pwReady,powerRules===1?16:20);
+}
 const g=game();g.gloveFor=['guest'];const glove=cpu(g,'guest',[card]);assert.equal(glove.cards.length,0);assert.equal(glove.gameState.gloveFor.length,0);assert.equal(glove.gameState.discard.length,1);
 // Frontend presence labels and local gate with a simulated server clock.
 const source=fs.readFileSync('app.js','utf8');
@@ -32,6 +40,10 @@ vm.runInNewContext(readPart('  function supportedOnlineGame','  var onlineListen
 assert.equal(client.validOnlineCode('P-ABCD'),true);assert.equal(client.validOnlineCode('ABCD'),true);assert.equal(client.validOnlineCode('P-1234'),false);
 assert.equal(client.supportedOnlineGame(game(),'P-ABCD'),true);
 assert.equal(client.supportedOnlineGame(game(),'ABCD'),false);
+assert.equal(client.supportedOnlineGame({...game(),powerRules:2},'B-ABCD'),true);
+assert.equal(client.supportedOnlineGame({...game(),powerRules:2},'P-ABCD'),false);
+assert.equal(client.supportedOnlineGame(game(),'B-ABCD'),false);
+assert.equal(eligible({...room(),gameState:{...game(),powerRules:2}},{...req,room:'B-ABCD'},'host'),true);
 client.presenceFresh=true;client.presenceOwnSeen=now;client.presenceOwnAt=now;
 client.presenceRows={host:{roomCreatedAt:100,seenAt:stamp(now-1000)},guest:{roomCreatedAt:100,seenAt:stamp(now-59000)}};
 assert.equal(client.presenceCanPlay(),true);assert.equal(client.presenceStatus('guest'),'waiting');

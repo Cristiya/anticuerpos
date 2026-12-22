@@ -14,7 +14,7 @@ module.exports=function cpuTurn(game,ownerId,cards){
 const suffix=`
   GAME_MODE='online'; MY_ID=ownerId; state=JSON.parse(JSON.stringify(game));
   const actor=state.players.find(p=>p.id===ownerId);
-  if(!actor||state.over||state.adv||state.onlineProtocol!==2||state.powerRules!==1)throw Error('Invalid game');
+  if(!actor||state.over||state.adv||state.onlineProtocol!==2||![1,2].includes(state.powerRules))throw Error('Invalid game');
   actor.hand=JSON.parse(JSON.stringify(cards));
   if(state.gloveFor.length){
     if(!state.gloveFor.includes(ownerId))throw Error('Invalid glove response');

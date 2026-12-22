@@ -1,7 +1,7 @@
 // Authoritative eligibility and transactional CPU substitute. No hand is returned to callers.
 'use strict';
 const cpuTurn=require('./engine.cjs');
-const ABSENCE_MS=60000, CODE=/^P-[A-HJ-NP-Z2-9]{4}$/;
+const ABSENCE_MS=60000, CODE=/^[PB]-[A-HJ-NP-Z2-9]{4}$/;
 function millis(t){return t&&typeof t.toMillis==='function'?t.toMillis():null;}
 function isAbsent(room,presence,now){
   const start=millis(room.gameStartedAt);
@@ -12,7 +12,7 @@ function isAbsent(room,presence,now){
 function eligible(room,req,uid){
   const g=room&&room.gameState;
   if(!g||room.status!=='playing'||room.hostId!==uid||!room.uids.includes(uid)||g.over||
-     g.onlineProtocol!==2||g.powerRules!==1||g.matchId!==req.matchId||g.revision!==req.revision||
+     g.onlineProtocol!==2||g.powerRules!==(req.room.startsWith('B-')?2:1)||g.matchId!==req.matchId||g.revision!==req.revision||
      g.turnCount!==req.turnCount||req.actor===uid)return false;
   const p=g.players.find(p=>p.id===req.actor);
   return !!p&&!p.isBot&&room.uids.includes(p.id)&&(g.gloveFor.length?g.gloveFor.includes(p.id):g.players[g.turn].id===p.id);

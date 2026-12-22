@@ -152,10 +152,10 @@
   function hasBarrier(p){ return COLORS.some(function(c){ return barrierActive(p.board[c]); }); }
   /* Doctores: cada asiento tiene un poder pasivo (el asiento 5 repite el 1.º).
      Las reglas de poder se fijan al crear una partida. Guardados anteriores, aventura,
-     reto diario y online conservan la versión original hasta validar la nueva en red. */
+     reto diario y salas antiguas conservan la versión original; B-XXXX usa el nuevo equilibrio. */
   var POWERS = 4, POWER_RULES_V2 = 2, BALANCED_POWER_CDS = [5,5,1,1];
   function usesBalancedPowers(){
-    return !!state && GAME_MODE==='local' && !TUTORIAL && !state.adv && state.powerRules===POWER_RULES_V2;
+    return !!state && (GAME_MODE==='local' || (GAME_MODE==='online' && state.onlineProtocol===2)) && !TUTORIAL && !state.adv && state.powerRules===POWER_RULES_V2;
   }
   function powerCooldown(idx){return (usesBalancedPowers()?BALANCED_POWER_CDS:HARD.cds)[idx];}
   function powerDescription(idx){return T('power.'+idx+(usesBalancedPowers()?'.balanced':'.desc'));}
@@ -2944,13 +2944,14 @@
     onlineConfirmed=null; onlineLatestData=null; onlineRoomFresh=false; onlinePending=null; onlineStats={};
   }
 
-  /* La versión actual conserva el protocolo de las salas existentes. No interpretar
-     reglas futuras con el motor antiguo; la exclusión de clientes antiguos requerirá otro espacio de salas. */
+  /* La versión actual conserva el protocolo de las salas existentes. Cada prefijo
+     fija sus reglas; B-XXXX aísla el nuevo equilibrio de los clientes anteriores. */
   function supportedOnlineGame(gs,code){
-    return !!gs && (isPresenceRoom(code) ? gs.onlineProtocol===2 && gs.powerRules===1 :
+    return !!gs && (isPresenceRoom(code) ? gs.onlineProtocol===2 && gs.powerRules===(isBalancedOnlineRoom(code)?2:1) :
       (gs.onlineProtocol===undefined || gs.onlineProtocol===1) && (gs.powerRules===undefined || gs.powerRules===1));
   }
-  function isPresenceRoom(code){return /^P-[A-HJ-NP-Z2-9]{4}$/.test(code||'');}
+  function isPresenceRoom(code){return /^[PB]-[A-HJ-NP-Z2-9]{4}$/.test(code||'');}
+  function isBalancedOnlineRoom(code){return /^B-[A-HJ-NP-Z2-9]{4}$/.test(code||'');}
   function validOnlineCode(code){return /^[A-HJ-NP-Z2-9]{4}$/.test(code||'') || isPresenceRoom(code);}
   function presenceEndpoint(){
     var url=window.ANTICUERPOS_PRESENCE_URL;
@@ -2981,7 +2982,7 @@
       subscribeOnlineRoom();
     },delay);
   }
-  // Presencia V2: solo salas P-XXXX y función configurada. La hora se confirma con
+  // Presencia V2: salas P-XXXX/B-XXXX y función configurada. La hora se confirma con
   // el latido propio; jamás se autoriza una sustitución mediante el reloj del cliente.
   var presenceUnsub=null,presenceTimer=null,presenceSession=0,presenceRows={},presenceFresh=false;
   var presenceLastBeat=0,presenceBeatBusy=false,presenceOwnAt=null,presenceOwnSeen=null,presenceCpuBusy=false,presenceCpuAt=0;
@@ -3112,7 +3113,7 @@
   }
   function generateRoomCode(){
     var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    var s=presenceEndpoint()?'P-':'';
+    var s=presenceEndpoint()?'B-':'';
     for(var i=0;i<4;i++) s += alphabet[Math.floor(Math.random()*alphabet.length)];
     return s;
   }
@@ -3379,7 +3380,7 @@
       /* las manos van a documentos privados (hands/{uid}); en la sala solo queda cuántas cartas tiene cada uno */
       var start={status:'playing',gameState:gs};
       if(isPresenceRoom(ref.id)){
-        gs.onlineProtocol=2;gs.powerRules=1;start.gameStartedAt=firebase.firestore.FieldValue.serverTimestamp();
+        gs.onlineProtocol=2;gs.powerRules=isBalancedOnlineRoom(ref.id)?2:1;start.gameStartedAt=firebase.firestore.FieldValue.serverTimestamp();
       }
       tx.update(ref,start);
       players.forEach(function(p){ tx.set(ref.collection('hands').doc(p.id), {cards: hands[p.id], expireAt: expiresIn(HAND_TTL_MS)}); });

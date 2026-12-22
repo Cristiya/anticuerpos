@@ -43,7 +43,7 @@ for(let idx=0;idx<4;idx++){
   ctx.state.turnCount++;
   assert.equal(ctx.powerAvailable(actor,idx),true);
   for(const other of [0,1,2,3].filter(n=>n!==idx))assert.equal(ctx.powerAvailable(actor,other),false);
-  ctx.GAME_MODE='online';assert.equal(ctx.usesBalancedPowers(),false);assert.equal(ctx.powerCooldown(idx),[2,3,2,0][idx]);ctx.GAME_MODE='local';
+  ctx.GAME_MODE='online';assert.equal(ctx.usesBalancedPowers(),false);assert.equal(ctx.powerCooldown(idx),[2,3,2,0][idx]);ctx.state.onlineProtocol=2;assert.equal(ctx.usesBalancedPowers(),true);assert.equal(ctx.powerCooldown(idx),cooldowns[idx]);delete ctx.state.onlineProtocol;ctx.GAME_MODE='local';
   ctx.state.adv={mode:'daily',rules:[],perks:[],used:{}};assert.equal(ctx.usesBalancedPowers(),false);assert.equal(ctx.powerDescription(idx),'power.'+idx+'.desc');
   ctx.state.adv=null;ctx.TUTORIAL=true;assert.equal(ctx.powerAvailable(actor,idx),false);ctx.TUTORIAL=false;
 }

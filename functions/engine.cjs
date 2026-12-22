@@ -66,10 +66,10 @@ function shuffle(arr, rng){
   function hasBarrier(p){ return COLORS.some(function(c){ return barrierActive(p.board[c]); }); }
   /* Doctores: cada asiento tiene un poder pasivo (el asiento 5 repite el 1.º).
      Las reglas de poder se fijan al crear una partida. Guardados anteriores, aventura,
-     reto diario y online conservan la versión original hasta validar la nueva en red. */
+     reto diario y salas antiguas conservan la versión original; B-XXXX usa el nuevo equilibrio. */
   var POWERS = 4, POWER_RULES_V2 = 2, BALANCED_POWER_CDS = [5,5,1,1];
   function usesBalancedPowers(){
-    return !!state && GAME_MODE==='local' && !TUTORIAL && !state.adv && state.powerRules===POWER_RULES_V2;
+    return !!state && (GAME_MODE==='local' || (GAME_MODE==='online' && state.onlineProtocol===2)) && !TUTORIAL && !state.adv && state.powerRules===POWER_RULES_V2;
   }
   function powerCooldown(idx){return (usesBalancedPowers()?BALANCED_POWER_CDS:HARD.cds)[idx];}
   function powerDescription(idx){return T('power.'+idx+(usesBalancedPowers()?'.balanced':'.desc'));}
@@ -593,7 +593,7 @@ function shuffle(arr, rng){
   
   GAME_MODE='online'; MY_ID=ownerId; state=JSON.parse(JSON.stringify(game));
   const actor=state.players.find(p=>p.id===ownerId);
-  if(!actor||state.over||state.adv||state.onlineProtocol!==2||state.powerRules!==1)throw Error('Invalid game');
+  if(!actor||state.over||state.adv||state.onlineProtocol!==2||![1,2].includes(state.powerRules))throw Error('Invalid game');
   actor.hand=JSON.parse(JSON.stringify(cards));
   if(state.gloveFor.length){
     if(!state.gloveFor.includes(ownerId))throw Error('Invalid glove response');
