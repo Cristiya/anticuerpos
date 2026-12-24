@@ -1,4 +1,4 @@
-var CACHE = 'anticuerpos-v53';
+var CACHE = 'anticuerpos-v54';
 var ASSETS = [
   './',
   './index.html',
@@ -18,7 +18,9 @@ var ASSETS = [
   './icons/scenes/lagoon.svg',
   './icons/scenes/sunset.svg',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/icon-192-maskable.png',
+  './icons/icon-512-maskable.png'
 ];
 
 /* Siempre se pide la versiÃ³n fresca al servidor (cache:'no-cache' revalida y se salta los 10 min

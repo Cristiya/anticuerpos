@@ -72,10 +72,11 @@ una versión nueva en Play.
 
 ## Iconos
 
-El icono es el virus de la marca en blanco sobre el verde `#0E8574`.
+El icono aprobado de Anticuerpos muestra tres cartas (anticuerpo, virus y escudo). Su archivo maestro es `../icons/icon-512.png`, que también sirve para Google Play (512 × 512).
 
-- `tools\make-icons.ps1 -OutDir <carpeta>` genera `icon-192.png`, `icon-512.png` (los de la web, en `..\icons`) y las capas del icono adaptativo.
-- `tools\make-android-res.ps1 -Res android\app\src\main\res` regenera los iconos del lanzador y el logo del splash.
+- `tools\make-icons.ps1 -OutDir <carpeta>` regenera los recursos PWA, incluidos los iconos con margen seguro para máscaras.
+- `tools\make-android-res.ps1 -Res android\app\src\main\res` regenera los iconos del lanzador y el logo del splash desde el mismo maestro.
+- El fondo adaptativo y de arranque es verde oscuro `#032A11`.
 
 ## Notas
 
