@@ -400,7 +400,11 @@
     for(var i=0;i<n;i++) drawOne(player);
     if(n) addLog('discard', {a:player.name, ai:player.id, n:n});
   }
-  function checkWin(p){ return COLORS.every(function(c){ return p.board[c] && p.board[c].status!=='infected'; }); }
+  function immuneFinalEnabled(){return !!(state&&state.adv&&state.adv.mode==='event'&&state.adv.goal==='immune3');}
+  function immuneFinalReady(p){return COLORS.filter(function(c){return p.board[c]&&p.board[c].status==='immune';}).length>=3;}
+  function checkWin(p){
+    return COLORS.every(function(c){return p.board[c]&&p.board[c].status!=='infected';}) || (immuneFinalEnabled()&&immuneFinalReady(p));
+  }
   function checkAnyWin(){
     for(var i=0;i<state.players.length;i++){ if(checkWin(state.players[i])) return state.players[i]; }
     return null;
@@ -694,7 +698,7 @@
       if(victory)return victory;
     }
     var baseStyle=doctorStyleScore(bot,base),stops=doctorStops(bot,base);
-    var shouldGrow=doctorProgress(bot,base)&&(readyCount(bot)<2||state.turnCount>=state.players.length*12);
+    var shouldGrow=doctorProgress(bot,base);
     var candidates=acts.filter(function(a){
       if(tacticalScore(bot,a)>=100||doctorStyleScore(bot,a)<=baseStyle+.01)return false;
       var protects=doctorStops(bot,a);
@@ -1594,10 +1598,10 @@
   }
   var ADV = loadAdv(), advRun = null;
   function saveAdv(){ try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(e){} rankSoon(); }
-  function advData(){ return advRun.mode==='campaign' ? ADV.camp : (advRun.mode==='daily' ? advRun.d : ADV.tower); }
+  function advData(){ return advRun.mode==='campaign' ? ADV.camp : (isChallengeMode(advRun.mode) ? advRun.d : ADV.tower); }
   /* perfil del rival según el modo y el nivel: dificultad, fallos, vista extra y jefe */
   function advProfile(mode, n){
-    if(mode==='daily') return advRun.def.prof;
+    if(isChallengeMode(mode)) return advRun.def.prof;
     if(mode==='campaign'){ var c = CAMP[Math.min(n, CAMP.length)-1]; return {lv:c.lv, slip:c.slip!==undefined ? c.slip : .2, look:c.look||0, noise:4, boss:c.boss||null}; }
     var boss = (n%5===0) ? ['plaga','reina','coloso','colonia'][((n/5)-1)%4] : null, p = {noise:4, boss:boss, slip:.2, look:0};
     if(n<=2) p.lv = 'easy';
@@ -1606,7 +1610,7 @@
     return p;
   }
   function advRivalName(mode, n, prof){
-    if(mode==='daily') return advRun.def.name;
+    if(isChallengeMode(mode)) return advRun.def.name;
     if(prof.boss) return T('adv.boss.'+prof.boss);
     if(mode==='campaign') return T('adv.rival.'+n);
     var names = botNames(); return names[(n-1)%names.length];
@@ -1698,11 +1702,11 @@
     var root = document.getElementById('overlayRoot'), d = advData(), n = d.level, prof = advProfile(advRun.mode, n);
     var name = advRivalName(advRun.mode, n, prof), rules = advRulesOf(prof);
     var av = prof.daily ? avatarHTML(0, 'neutral', advRun.def.avatar) : (prof.boss ? avatarHTML(0, 'neutral', BOSSES[prof.boss].avatar) : avatarHTML(n, 'neutral'));
-    var head = advRun.mode==='daily' ? T('daily.title') : (advRun.mode==='campaign' ? T('adv.hud.camp', {n:n}) : T('adv.hud.tower', {n:n, l:advLivesText(d.lives)}));
+    var head = advRun.mode==='event' ? T('event.stage',{n:n}) : advRun.mode==='daily' ? T('daily.title') : (advRun.mode==='campaign' ? T('adv.hud.camp', {n:n}) : T('adv.hud.tower', {n:n, l:advLivesText(d.lives)}));
     root.innerHTML = '<div class="overlay" id="advIntro"><div class="modal adv-modal adv-intro-modal'+(prof.boss ? ' is-boss' : '')+'">'+
       '<div class="adv-head">'+av+'<div><small>'+head+'</small><h3>'+(prof.boss ? '<span class="boss-tag">'+T('adv.boss')+'</span> ' : '')+escapeHtml(name)+'</h3></div></div>'+
-      '<p class="adv-level">'+T('adv.level.'+prof.lv)+'</p>'+
-      (rules.length ? '<h4>'+T(prof.daily ? 'daily.rules' : 'adv.bossRules')+'</h4><ul class="adv-list">'+advRulesHTML(rules)+'</ul>' : '')+
+      '<p class="adv-level">'+T('adv.level.'+prof.lv)+'</p>'+(advRun.mode==='event'&&advRun.def.goal?'<p class="event-goal">'+T('event.goal')+'</p>':'')+
+      (rules.length ? '<h4>'+T(advRun.mode==='event' ? 'event.rules' : prof.daily ? 'daily.rules' : 'adv.bossRules')+'</h4><ul class="adv-list">'+advRulesHTML(rules)+'</ul>' : '')+
       '<h4>'+T('adv.yourPerks')+'</h4><ul class="adv-list">'+advPerksHTML(d.perks)+'</ul>'+
       '<button id="advGo">'+T('adv.start')+'</button><button class="modal-sound" id="advExit">'+T('adv.exit')+'</button></div></div>';
     document.getElementById('advGo').addEventListener('click', function(){ if(startAdvMatch()) root.innerHTML = ''; });
@@ -1710,7 +1714,7 @@
   }
   function startAdvMatch(){
     if(onlineJoining){toast(T('online.joining'));return false;}
-    if(advRun.mode!=='daily' && !replaceLocalSave()) return false;
+    if(!isChallengeMode(advRun.mode) && !replaceLocalSave()) return false;
     var d = advData(), n = d.level, prof = advProfile(advRun.mode, n), rules = advRulesOf(prof);
     TUTORIAL = false; GAME_MODE = 'local'; MY_ID = 'human';
     winShown = false; powerToastShown = true; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = []; botTimer = null;
@@ -1725,6 +1729,8 @@
       difficulty:prof.lv, adv:{mode:advRun.mode, level:n, boss:prof.boss, rules:rules.slice(), perks:d.perks.slice(), used:{}}};
     /* ventajas de partida: órgano inicial (mejora) y cuerpo adelantado del jefe */
     if(prof.daily) state.randomSeed = hashStr('play-'+advRun.def.key);
+    if(isChallengeMode(advRun.mode)) state.adv.challengeKey=advRun.def.key;
+    if(advRun.mode==='event'){state.adv.week=advRun.def.week;if(advRun.def.goal)state.adv.goal=advRun.def.goal;}
     var free = shuffle(COLORS.slice(), gameRandom);
     function give(p, color){ p.board[color] = {id:9000+state.players.indexOf(p)*COLORS.length+COLORS.indexOf(color), color:color, wild:false, status:'healthy'}; }
     if(d.perks.indexOf('seed')>-1) give(human, free[0]);
@@ -1786,17 +1792,17 @@
     if(!state || !state.adv){ hud.hidden = true; return; }
     var a = state.adv, d = advRun ? advData() : null;
     hud.hidden = false;
-    var txt = a.mode==='daily' ? T('daily.title') : (a.mode==='campaign' ? T('adv.hud.camp', {n:a.level}) : T('adv.hud.tower', {n:a.level, l:advLivesText(ADV.tower.lives)}));
-    hud.innerHTML = '<span>'+txt+'</span>'+(a.boss ? '<b class="boss-tag">'+T('adv.boss')+'</b>' : '')+'<i>'+T('adv.hud.info')+'</i>';
+    var txt = a.mode==='event' ? T('event.stage',{n:a.level}) : a.mode==='daily' ? T('daily.title') : (a.mode==='campaign' ? T('adv.hud.camp', {n:a.level}) : T('adv.hud.tower', {n:a.level, l:advLivesText(ADV.tower.lives)}));
+    hud.innerHTML = '<span>'+txt+(immuneFinalEnabled()?' · '+T('event.goalShort'):'')+'</span>'+(a.boss ? '<b class="boss-tag">'+T('adv.boss')+'</b>' : '')+'<i>'+T('adv.hud.info')+'</i>';
   }
   function advInfoHTML(){
     var a = state.adv;
-    return '<b>'+T('adv.title')+'</b>'+(a.rules.length ? '<ul class="plist">'+advRulesHTML(a.rules)+'</ul>' : '')+'<ul class="plist">'+advPerksHTML(a.perks)+'</ul>';
+    return '<b>'+T('adv.title')+'</b>'+(immuneFinalEnabled()?'<p>'+T('event.goal')+'</p>':'')+(a.rules.length ? '<ul class="plist">'+advRulesHTML(a.rules)+'</ul>' : '')+'<ul class="plist">'+advPerksHTML(a.perks)+'</ul>';
   }
   document.getElementById('advHud').addEventListener('click', function(){
     if(!state || !state.adv) return;
     var root = document.getElementById('overlayRoot');
-    root.innerHTML = '<div class="overlay" id="advInfo"><div class="modal adv-modal"><h3>'+T('adv.title')+'</h3>'+
+    root.innerHTML = '<div class="overlay" id="advInfo"><div class="modal adv-modal"><h3>'+T('adv.title')+'</h3>'+(immuneFinalEnabled()?'<p class="event-goal">'+T('event.goal')+'</p>':'')+
       (state.adv.rules.length ? '<h4>'+T('adv.bossRules')+'</h4><ul class="adv-list">'+advRulesHTML(state.adv.rules)+'</ul>' : '')+
       '<h4>'+T('adv.yourPerks')+'</h4><ul class="adv-list">'+advPerksHTML(state.adv.perks)+'</ul><button id="advInfoClose">'+T('help.close')+'</button></div></div>';
     document.getElementById('advInfoClose').addEventListener('click', function(){ root.innerHTML = ''; });
@@ -1812,8 +1818,9 @@
   function hashStr(s){ var h = 2166136261; for(var i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h>>>0; }
   function mulberry32(a){ return function(){ a |= 0; a = a+0x6D2B79F5|0; var t = Math.imul(a^a>>>15, 1|a); t = t+Math.imul(t^t>>>7, 61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
   /* el reto de hoy sale de la fecha: mismo mazo, rival, regla y ayuda para todo el mundo */
-  function dailyDef(){
-    var key = dayKey(), seed = hashStr('anticuerpos-'+key), r = mulberry32(seed), dow = new Date().getDay();
+  function dailyDef(date){
+    date=date||new Date();
+    var key = dayKey(date), seed = hashStr('anticuerpos-'+key), r = mulberry32(seed), dow = date.getDay();
     var rules = DAILY_RULES[Math.floor(r()*DAILY_RULES.length)], perk = PERKS[Math.floor(r()*PERKS.length)], names = botNames();
     var perks = [perk]; if(rules.indexOf('headStart')>-1 && perk!=='seed') perks.push('seed');   /* si el rival empieza con ventaja, tú también */
     var easy = (dow>=1 && dow<=3) || rules.indexOf('headStart')>-1;   /* lunes a miércoles (y los días de ventaja), rival normal; el resto, difícil */
@@ -1829,17 +1836,20 @@
   function dailyStreak(){ return (DAILY.lastWin===dayKey() || DAILY.lastWin===yesterdayKey()) ? DAILY.streak : 0; }
   function dailyDone(){ return DAILY.lastWin===dayKey(); }
   /* apunta la victoria de hoy; devuelve true si es la primera de hoy (la que suma a la racha) */
-  function dailyRecordWin(){
-    if(dailyDone()) return false;
-    DAILY.streak = (DAILY.lastWin===yesterdayKey() ? DAILY.streak : 0)+1;
-    DAILY.best = Math.max(DAILY.best, DAILY.streak); DAILY.wins++; DAILY.lastWin = dayKey();
+  function dailyRecordWin(key){
+    key=key||dayKey();
+    // Una partida pertenece a la fecha que fijó su mazo, incluso si termina al día siguiente.
+    if(DAILY.lastWin>=key) return false;
+    var prev=new Date(key+'T12:00:00'); prev.setDate(prev.getDate()-1);
+    DAILY.streak = (DAILY.lastWin===dayKey(prev) ? DAILY.streak : 0)+1;
+    DAILY.best = Math.max(DAILY.best, DAILY.streak); DAILY.wins++; DAILY.lastWin = key;
     saveDaily(); return true;
   }
   function dailyEndBlock(iWon){
     var html = '', fresh = [];
     if(iWon){
-      var first = dailyRecordWin(); fresh = checkAchievements({});
-      html = '<p class="adv-msg">'+T(first ? 'daily.won' : 'daily.wonAgain', {n:dailyStreak()})+'</p>';
+      var first = dailyRecordWin(advRun.def.key); fresh = checkAchievements({});
+      html = '<p class="adv-msg">'+T(advRun.def.key!==dayKey() ? (first?'daily.previousWon':'daily.previousAgain') : first ? 'daily.won' : 'daily.wonAgain', {n:DAILY.streak})+'</p>';
     } else html = '<p class="adv-msg">'+T('daily.lost')+'</p><button id="dlRetry">'+T('daily.retry')+'</button>';
     html += '<button class="modal-sound" id="advLeave">'+T('adv.exit')+'</button>';
     var ach = fresh.length ? '<div class="ach-new">'+fresh.map(function(id){ return '<span>★ '+T('ach.'+id+'.name')+'</span>'; }).join('')+'</div>' : '';
@@ -1850,10 +1860,12 @@
     }};
   }
   function openDailyMenu(){
-    var root = document.getElementById('overlayRoot'), def = dailyDef(), done = dailyDone();
-    var date = new Date().toLocaleDateString(getLang()==='es' ? 'es-ES' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
+    var root = document.getElementById('overlayRoot'), now=new Date(), def = dailyDef(now), done = DAILY.lastWin===def.key;
+    var date = now.toLocaleDateString(getLang()==='es' ? 'es-ES' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
     root.innerHTML = '<div class="overlay" id="dailyMenu"><div class="modal adv-modal">'+
-      '<h3>'+T('daily.title')+'</h3><p class="adv-intro">'+T('daily.intro')+'</p>'+
+      '<h3>'+T('event.hub')+'</h3>'+
+      '<div class="adv-card event-entry"><b>'+T('event.title')+'</b><small>'+T('event.short')+'</small><span class="adv-prog">'+T('event.progress',{n:eventProgress(weekKey())})+'</span><button id="weeklyGo">'+T('event.open')+'</button></div>'+
+      '<h4>'+T('daily.title')+'</h4><p class="adv-intro">'+T('daily.intro')+'</p>'+
       '<div class="adv-card"><b>'+escapeHtml(date)+'</b><small>'+T('daily.rival', {n:escapeHtml(def.name)})+'</small>'+
         '<h4>'+T('daily.rules')+'</h4><ul class="adv-list">'+advRulesHTML(def.rules)+'</ul><h4>'+T('adv.yourPerks')+'</h4><ul class="adv-list">'+advPerksHTML(def.perks)+'</ul>'+
         '<span class="adv-prog">'+T(done ? 'daily.done' : 'daily.todo')+'</span>'+
@@ -1862,22 +1874,103 @@
       '<button class="modal-sound" id="dailyRank">'+T('rank.title')+'</button>'+
       '<button class="modal-sound" id="dailyClose">'+T('help.close')+'</button></div></div>';
     document.getElementById('dailyGo').addEventListener('click', function(){
-      root.innerHTML = ''; var d = dailyDef();
+      root.innerHTML = ''; var d = def;
       advRun = {mode:'daily', def:d, d:{level:1, lives:1, perks:d.perks.slice()}}; showAdvIntro();
     });
+    document.getElementById('weeklyGo').addEventListener('click',openEventMenu);
     document.getElementById('dailyRank').addEventListener('click', function(){ openRanking('streak'); });
     document.getElementById('dailyClose').addEventListener('click', function(){ root.innerHTML = ''; });
     document.getElementById('dailyMenu').addEventListener('click', function(e){ if(e.target.id==='dailyMenu') root.innerHTML = ''; });
   }
   document.getElementById('btnDaily').addEventListener('click', function(){ Sfx.play('tap'); openDailyMenu(); });
-  function refreshDailyButton(){ var b = document.getElementById('btnDaily'); if(b) b.classList.toggle('new', !dailyDone()); }
+  function refreshDailyButton(){ var b = document.getElementById('btnDaily'); if(b) b.classList.toggle('new', !dailyDone()||eventProgress(weekKey())<3); }
+
+  /* ================= Torneo semanal (solo local) ================= */
+  var EVENT_KEY='anticuerpos_weekly_v1';
+  function isChallengeMode(mode){return mode==='daily'||mode==='event';}
+  function weekKey(date){
+    var d=new Date((date||new Date()).getTime()); d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return dayKey(d);
+  }
+  function validEventProgress(v){
+    if(!v||typeof v.week!=='string'||!Number.isInteger(v.cleared)||v.cleared<0||v.cleared>3)return false;
+    if(v.week==='')return v.cleared===0;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(v.week))return false;
+    var d=new Date(v.week+'T12:00:00');return !isNaN(d.getTime())&&dayKey(d)===v.week&&d.getDay()===1;
+  }
+  function loadEventProgress(){
+    try{var v=JSON.parse(localStorage.getItem(EVENT_KEY));if(validEventProgress(v))return {week:v.week,cleared:v.cleared};}catch(e){}
+    return {week:'',cleared:0};
+  }
+  var WEEKLY=loadEventProgress();
+  function eventProgress(week){return WEEKLY.week===week?WEEKLY.cleared:0;}
+  // Los perfiles son fijos por semana y ronda: sin ventajas por reiniciar, idioma o dispositivo.
+  var EVENT_ROUNDS=[
+    [{rules:['hydra'],perks:['seed','first_protect']},{rules:['purge'],perks:['hand','seed']},{rules:['headStart'],perks:['seed','first_protect']}],
+    [{rules:['armored'],perks:['first_immune','hand','seed']},{rules:['doubleTurn'],perks:['seed','first_heal','hand']},{rules:['hydra','purge'],perks:['hand','second_wind','seed']}],
+    [{rules:['colossus'],perks:['seed','first_heal','hand']},{rules:['armored','hydra'],perks:['first_immune','second_wind','seed']},{rules:['doubleTurn','purge'],perks:['hand','first_protect','seed']}]
+  ];
+  function eventDef(week,stage){
+    var key='weekly-v1:'+week+':'+stage, seed=hashStr(key), r=mulberry32(seed);
+    var variant=EVENT_ROUNDS[stage-1][Math.floor(r()*EVENT_ROUNDS[stage-1].length)];
+    var order=shuffle([0,1,2,3],mulberry32(hashStr('rivals:'+week))), id=order[stage-1];
+    return {week:week,key:key,seed:seed,goal:stage===3?'immune3':null,rules:variant.rules.slice(),perks:variant.perks.slice(),turn:Math.floor(r()*2),avatar:id%2,name:botNames()[id],
+      prof:{lv:stage===3?'hard':'normal',slip:stage===1?.32:stage===2?.16:.06,look:0,noise:4,boss:null,daily:true,rules:variant.rules.slice()}};
+  }
+  function eventRecordWin(week,stage){
+    if(!validEventProgress({week:week,cleared:stage})||stage<1||WEEKLY.week>week||stage!==eventProgress(week)+1)return 'unchanged';
+    var next={week:week,cleared:stage};
+    try{localStorage.setItem(EVENT_KEY,JSON.stringify(next));}catch(e){return 'storage';}
+    WEEKLY=next; return 'saved';
+  }
+  function openEventStage(week,stage){
+    if(week!==weekKey()){advRun=null;goToSetup();openEventMenu();return;}
+    if(stage<1||stage>3||stage>eventProgress(week)+1)return;
+    var d=eventDef(week,stage);
+    advRun={mode:'event',def:d,d:{level:stage,lives:1,perks:d.perks.slice()}};
+    showAdvIntro();
+  }
+  function eventEndBlock(won){
+    var week=advRun.def.week,n=advRun.d.level,result=won?eventRecordWin(week,n):'lost', progress=eventProgress(week);
+    var key=result==='storage'?'event.storage':!won?'event.loss':result==='unchanged'?'event.replayWin':n===3?'event.complete':'event.win';
+    var html='<p class="adv-msg">'+T(key)+'</p><p class="adv-prog">'+T('event.progress',{n:progress})+'</p>';
+    if(!won||result==='storage')html+='<button id="eventRetry">'+T('daily.retry')+'</button>';
+    else if(n<3&&week===weekKey()&&progress>=n) html+='<button id="eventNext">'+T('event.next')+'</button>';
+    html+='<button class="modal-sound" id="eventReturn">'+T('event.return')+'</button><button class="modal-sound" id="advLeave">'+T('adv.exit')+'</button>';
+    return {html:html,bind:function(root){
+      function q(id,fn){var e=document.getElementById(id);if(e)e.onclick=fn;}
+      q('eventRetry',function(){root.innerHTML='';showAdvIntro();});
+      q('eventNext',function(){openEventStage(week,n+1);});
+      q('eventReturn',function(){root.innerHTML='';advRun=null;goToSetup();openEventMenu();});
+      q('advLeave',function(){root.innerHTML='';advRun=null;goToSetup();});
+    }};
+  }
+  function openEventMenu(){
+    var root=document.getElementById('overlayRoot'),week=weekKey(),progress=eventProgress(week);
+    var end=new Date(week+'T12:00:00');end.setDate(end.getDate()+6);
+    function fmt(d){return d.toLocaleDateString(getLang()==='es'?'es-ES':'en-GB',{day:'numeric',month:'short',year:'numeric'});}
+    root.innerHTML='<div class="overlay" id="eventMenu"><div class="modal adv-modal event-modal" role="dialog" aria-modal="true" aria-labelledby="eventHeading">'+
+      '<h3 id="eventHeading">'+T('event.title')+'</h3><p class="adv-intro">'+fmt(new Date(week+'T12:00:00'))+' – '+fmt(end)+'</p>'+
+      '<p class="adv-intro">'+T('event.intro')+'</p><div class="event-meter" role="progressbar" aria-label="'+escapeHtml(T('event.progress',{n:progress}))+'" aria-valuemin="0" aria-valuemax="3" aria-valuenow="'+progress+'">'+
+      [1,2,3].map(function(n){return '<span'+(n<=progress?' class="cleared"':'')+'></span>';}).join('')+'</div><p class="adv-prog">'+T('event.progress',{n:progress})+'</p>'+
+      [1,2,3].map(function(n){var d=eventDef(week,n),locked=n>progress+1;return '<section class="adv-card event-round"><div class="event-round-head"><b>'+T('event.stage',{n:n})+' · '+escapeHtml(d.name)+'</b><small>'+T(n<=progress?'event.cleared':locked?'event.locked':n===3?'adv.level.hard':'adv.level.normal')+'</small></div>'+
+        '<p class="event-round-rules">'+d.rules.map(function(r){return T('adv.rule.'+r+'.name');}).join(' · ')+'</p>'+(d.goal?'<p class="event-round-rules">'+T('event.goal')+'</p>':'')+
+        '<button data-week-stage="'+n+'"'+(locked?' disabled':'')+'>'+T(locked?'event.locked':n<=progress?'daily.again':'event.play')+'</button></section>';}).join('')+
+      '<p class="adv-intro">'+T('event.local')+'</p><button id="eventBack" class="modal-sound">'+T('event.back')+'</button><button id="eventClose" class="modal-sound">'+T('help.close')+'</button></div></div>';
+    Array.prototype.forEach.call(root.querySelectorAll('[data-week-stage]'),function(b){b.onclick=function(){openEventStage(week,Number(b.getAttribute('data-week-stage')));};});
+    document.getElementById('eventBack').onclick=openDailyMenu;
+    function close(){root.innerHTML='';document.getElementById('btnDaily').focus();}
+    document.getElementById('eventClose').onclick=close;
+    document.getElementById('eventMenu').onclick=function(e){if(e.target.id==='eventMenu')close();};
+    document.getElementById('eventMenu').onkeydown=function(e){if(e.key==='Escape'){e.preventDefault();close();}};
+    root.querySelector('[data-week-stage]:not([disabled])').focus({preventScroll:true});
+  }
   refreshDailyButton();
 
   /* Copias portátiles del progreso local. No incluyen apodos, salas ni credenciales. */
   function makeProgressBackup(){
     var stats=JSON.parse(JSON.stringify(STATS)); delete stats.rewarded;
     return {format:'anticuerpos-progress',version:1,stats:stats,adventure:JSON.parse(JSON.stringify(ADV)),
-      daily:JSON.parse(JSON.stringify(DAILY)),tutorial:tutDone()};
+      daily:JSON.parse(JSON.stringify(DAILY)),weekly:JSON.parse(JSON.stringify(WEEKLY)),tutorial:tutDone()};
   }
   function parseProgressBackup(raw){
     function fail(){ throw new Error('INVALID_PROGRESS_BACKUP'); }
@@ -1904,7 +1997,9 @@
     clean.rewarded=STATS.rewarded.slice();
     var adv=obj(b.adventure),camp=obj(adv.camp),tower=obj(adv.tower),daily=obj(b.daily);
     if(typeof daily.lastWin!=='string'||(daily.lastWin!==''&&!/^\d{4}-\d{2}-\d{2}$/.test(daily.lastWin)))fail();
-    return {stats:clean,adventure:{camp:{level:number(camp.level,1,CAMP.length),perks:perks(camp.perks)},
+    if(b.weekly!==undefined&&!validEventProgress(b.weekly))fail();
+    var weekly=b.weekly===undefined?WEEKLY:{week:b.weekly.week,cleared:b.weekly.cleared};
+    return {stats:clean,weekly:weekly,adventure:{camp:{level:number(camp.level,1,CAMP.length),perks:perks(camp.perks)},
       tower:{level:number(tower.level,1,1000000000),lives:number(tower.lives,1,3),perks:perks(tower.perks)},
       campDone:bool(adv.campDone),bosses:number(adv.bosses,0,1000000000),
       towerRecord:number(adv.towerRecord,0,1000000000),campBest:number(adv.campBest,0,CAMP.length)},
@@ -1913,7 +2008,7 @@
   function restoreProgressBackup(raw){
     var b=parseProgressBackup(raw), previous=JSON.stringify(makeProgressBackup());
     var old={}; var values={'anticuerpos_stats':JSON.stringify(b.stats),'anticuerpos_adv':JSON.stringify(b.adventure),
-      'anticuerpos_daily':JSON.stringify(b.daily),'anticuerpos_tut':b.tutorial?'1':'0','anticuerpos_previous_backup':previous};
+      'anticuerpos_daily':JSON.stringify(b.daily),'anticuerpos_weekly_v1':JSON.stringify(b.weekly),'anticuerpos_tut':b.tutorial?'1':'0','anticuerpos_previous_backup':previous};
     Object.keys(values).forEach(function(k){old[k]=localStorage.getItem(k);});
     try{Object.keys(values).forEach(function(k){localStorage.setItem(k,values[k]);});}
     catch(e){
@@ -1921,7 +2016,7 @@
       throw e;
     }
     if(statsWriteTimer!==null){ clearTimeout(statsWriteTimer);statsWriteTimer=null; }
-    STATS=b.stats; ADV=b.adventure; DAILY=b.daily;
+    STATS=b.stats; ADV=b.adventure; DAILY=b.daily; WEEKLY=b.weekly;
   }
   function showBackupPanel(){
     var root=document.getElementById('overlayRoot');
@@ -2956,12 +3051,13 @@
     Sfx.play(iWon ? 'win' : 'lose');
     var previousXP=STATS.xp;
     var fresh = recordGame(winner);   /* estadísticas y logros de esta partida */
-    var advBlock = (state.adv && advRun) ? (advRun.mode==='daily' ? dailyEndBlock(iWon) : advEndBlock(iWon)) : null;   /* aventura: progreso, mejoras y vidas */
+    var advBlock = (state.adv && advRun) ? (advRun.mode==='event' ? eventEndBlock(iWon) : advRun.mode==='daily' ? dailyEndBlock(iWon) : advEndBlock(iWon)) : null;   /* aventura: progreso, mejoras y vidas */
     if(GAME_MODE==='local' && state.gameId) clearCurrentLocalSave();
     var achHTML = fresh.length ? '<div class="ach-new">'+fresh.map(function(id){ return '<span>★ '+T('ach.'+id+'.name')+'</span>'; }).join('')+'</div>' : '';
-    var msg = iWon ? T('win.meMsg') : escapeHtml(T('win.otherMsg',{n:winner.name}));
+    var immuneWin=immuneFinalEnabled()&&immuneFinalReady(winner)&&readyCount(winner)<COLORS.length;
+    var msg = iWon ? T(immuneWin?'event.immuneWin':'win.meMsg') : escapeHtml(T(immuneWin?'event.immuneLoss':'win.otherMsg',{n:winner.name}));
     /* el cuerpo completo del ganador, órgano a órgano; el escudo marca los inmunes */
-    var body = COLORS.map(function(c, i){
+    var body = COLORS.filter(function(c){return !immuneWin||(winner.board[c]&&winner.board[c].status==='immune');}).map(function(c, i){
       var s = winner.board[c];
       return '<div class="win-organ'+(s && s.status==='immune' ? ' immune' : '')+'" style="--slot-color:var(--c-'+c+');--i:'+i+'">'+organIcon(c)+
         (s && s.status==='immune' ? '<span class="win-shield">'+SHIELD_ICON+'</span>' : '')+'</div>';
@@ -4197,7 +4293,7 @@
         var items=focusables(modal), target=modalTabTarget(items,document.activeElement,e.shiftKey);
         if(target || !items.length){e.preventDefault();(target||modal).focus();}
       }else if(e.key==='Escape'){
-        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#backupClose,#recoveryClose,#closeDoctorProfile');
+        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#eventClose,#backupClose,#recoveryClose,#closeDoctorProfile');
         if(close){e.preventDefault();close.click();}
       }
     });

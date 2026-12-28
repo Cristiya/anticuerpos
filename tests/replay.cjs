@@ -17,7 +17,7 @@ const ctx={Math,Date,gameFlags:{hit:false},COLORS:['heart','brain','lung','kidne
   setTimeout(fn,delay){timers.set(++timer,{fn,delay});return timer},clearTimeout(id){timers.delete(id)},
   showScreen(name){screen=name},goToSetup(){setup++;screen='setup'},leaveOnlineRoomSilently(){},runBotTurn(){ctx.botRuns=(ctx.botRuns||0)+1},
   window:{confirm:()=>allowReplace,alert(){}},
-  dailyEndBlock(){return {html:'daily-only',bind(){}}},advEndBlock(){return {html:'adventure-only',bind(){}}},
+  immuneFinalEnabled(){return false;},dailyEndBlock(){return {html:'daily-only',bind(){}}},advEndBlock(){return {html:'adventure-only',bind(){}}},
   recordGame(){if(!recorded.has(ctx.state.gameId)){recorded.add(ctx.state.gameId);awards++;ctx.STATS.xp+=10}return []}};
 vm.runInNewContext(part('function shuffle','function logText')+part('function getValidTargets','/* ================= LOCAL MODE')+
   part('function localRematchOptions','function advanceTurn')+part('function botParam','/* ================= UI STATE')+part('function advRule(','function advTurnHooks')+

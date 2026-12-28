@@ -301,7 +301,11 @@ function shuffle(arr, rng){
     for(var i=0;i<n;i++) drawOne(player);
     if(n) addLog('discard', {a:player.name, ai:player.id, n:n});
   }
-  function checkWin(p){ return COLORS.every(function(c){ return p.board[c] && p.board[c].status!=='infected'; }); }
+  function immuneFinalEnabled(){return !!(state&&state.adv&&state.adv.mode==='event'&&state.adv.goal==='immune3');}
+  function immuneFinalReady(p){return COLORS.filter(function(c){return p.board[c]&&p.board[c].status==='immune';}).length>=3;}
+  function checkWin(p){
+    return COLORS.every(function(c){return p.board[c]&&p.board[c].status!=='infected';}) || (immuneFinalEnabled()&&immuneFinalReady(p));
+  }
   function checkAnyWin(){
     for(var i=0;i<state.players.length;i++){ if(checkWin(state.players[i])) return state.players[i]; }
     return null;
