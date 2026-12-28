@@ -1,4 +1,4 @@
-var CACHE = 'anticuerpos-v62';
+var CACHE = 'anticuerpos-v63';
 var ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ var ASSETS = [
   './interface.css',
   './i18n.js',
   './app.js',
+  './updates.js',
   './audio/laboratory-loop.mp3',
   './vendor/firebase-app-compat.js',
   './vendor/firebase-auth-compat.js',

@@ -51,7 +51,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ac-local-test-") as temp:
         w=Path(temp)
         public=w/"assets"/"public";public.mkdir(parents=True)
-        for f in ("index.html","app.js","i18n.js","styles.css","interface.css","manifest.webmanifest"):
+        for f in ("index.html","app.js","updates.js","i18n.js","styles.css","interface.css","manifest.webmanifest"):
             shutil.copyfile(REPO/f,public/f)
         for d in ("audio","vendor","icons"):
             shutil.copytree(REPO/d,public/d)

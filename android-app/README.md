@@ -93,6 +93,23 @@ Comprobar la firma del resultado:
 apksigner verify --verbose --print-certs android-app\salida\Anticuerpos-...apk
 ```
 
+## Aviso de actualizaciones en Google Play
+
+La aplicación Android de producción consulta la API oficial de Play In-App Updates
+(`GameUpdatesPlugin`) al abrir el menú, al volver a primer plano y periódicamente.
+Solo muestra el aviso si Play confirma que hay una actualización disponible para esa instalación.
+**Actualizar** abre la ficha oficial de Anticuerpos y **Más tarde** oculta ese aviso durante
+la sesión; una versión diferente puede volver a aparecer. No reinicia las partidas ni
+actualiza sin consentimiento. No funciona en el APK local, la variante debug ni el navegador.
+No necesita cambiar un archivo de versiones en el servidor.
+
+Para probarlo, instala desde un canal de pruebas de Google Play una compilación que ya
+incluya el aviso. Después publica en ese mismo canal una revisión con versionCode superior
+para la misma cuenta de prueba. Verifica que el aviso aparezca en el menú, que no interrumpa
+una partida, que la ficha de Play se abra y que desaparezca después de instalar la revisión.
+Consulta [la documentación oficial de Play](https://developer.android.com/guide/playcore/in-app-updates/test).
+No se envían notificaciones con la aplicación cerrada.
+
 ## Publicar una actualización
 
 1. Cambia la web en la raíz del repositorio como siempre.

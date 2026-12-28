@@ -6,6 +6,11 @@
 
   var DICT = {
     es: {
+      'update.title': '¡Nueva actualización disponible!',
+      'update.body': 'Ya puedes descargar la última versión de Anticuerpos en Google Play.',
+      'update.now': 'Actualizar', 'update.later': 'Más tarde',
+      'update.error': 'No se pudo abrir Google Play. Inténtalo más tarde.',
+
       'win.comeback': '¡Victoria de remontada!',
       'public.play': 'Buscar rival', 'public.desc': 'Duelo público · alias automático',
       'public.searching': 'Buscando rival', 'public.wait': 'Buscamos a otro jugador real durante un máximo de 90 segundos.',
@@ -373,6 +378,11 @@
     },
 
     en: {
+      'update.title': 'New update available!',
+      'update.body': 'The latest version of Anticuerpos is available on Google Play.',
+      'update.now': 'Update', 'update.later': 'Later',
+      'update.error': 'Could not open Google Play. Try again later.',
+
       'win.comeback': 'Comeback victory!',
       'public.play': 'Find opponent', 'public.desc': 'Public duel · automatic alias',
       'public.searching': 'Finding opponent', 'public.wait': 'Looking for another real player for up to 90 seconds.',

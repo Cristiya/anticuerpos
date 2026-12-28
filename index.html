@@ -39,6 +39,17 @@
 
     <button id="btnProgress" class="xp-row"></button>
     <div class="setup-controls">
+    <section class="update-notice" id="updateNotice" hidden aria-labelledby="updateTitle">
+      <div role="status" aria-live="polite">
+        <h2 id="updateTitle" data-i18n="update.title">¡Nueva actualización disponible!</h2>
+        <p data-i18n="update.body">Ya puedes descargar la última versión de Anticuerpos en Google Play.</p>
+      </div>
+      <div class="update-actions">
+        <button type="button" class="btn-primary" id="btnUpdateNow" data-i18n="update.now">Actualizar</button>
+        <button type="button" class="btn-secondary" id="btnUpdateLater" data-i18n="update.later">Más tarde</button>
+      </div>
+      <p class="update-error" id="updateError" hidden role="status" data-i18n="update.error">No se pudo abrir Google Play. Inténtalo más tarde.</p>
+    </section>
     <button class="btn-primary quick-play" id="btnQuick"><span data-i18n="quick.play">Partida rápida</span><small data-i18n="quick.desc">Duelo · Normal · sin configurar</small></button>
     <div class="mode-group">
       <div class="field-label" id="modeSelectLabel" data-i18n="mode.label">Modo de juego</div>
@@ -183,6 +194,7 @@
 <script src="firebase-config.js"></script>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="updates.js"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', function(){

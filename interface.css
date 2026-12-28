@@ -347,3 +347,11 @@ html[data-rm] .slot.anim-weaken,html[data-graphics=low] .slot.anim-weaken{animat
 .oppcard.doctor-rival{border-block-start:3px solid var(--trait)}
 .rival-style .doctor-mark{margin-inline-end:3px}
 .comeback-win{font-weight:850!important;color:var(--accent-strong)!important;border:1px solid var(--accent);border-radius:12px;padding:7px;background:var(--surface-2)}
+
+/* Only appears in the main menu when Play verifies an available update. */
+.update-notice{display:grid;gap:10px;padding:12px;border:1px solid var(--accent);border-radius:14px;background:var(--surface-2);color:var(--ink);text-align:left}
+.update-notice h2{font-size:1rem;margin:0 0 4px;line-height:1.28;color:var(--accent-strong)}
+.update-notice p{font-size:.83rem;margin:0;line-height:1.4}
+.update-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.update-actions button{min-width:0;min-height:44px;padding:9px 5px}
+.update-notice .update-error{color:var(--ink-dim)}
