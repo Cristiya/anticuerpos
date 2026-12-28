@@ -515,21 +515,43 @@
     advanceTurn();
   }
 
-  function startGameLocal(numBots){
+  /* Repetir una partida normal conserva la mesa, no las cartas ni el progreso. */
+  function localRematchOptions(match, mode, tutorial){
+    if(mode!=='local'||tutorial||!match||!match.over||match.adv||!Array.isArray(match.players)||
+      match.players.length<2||match.players.length>5||!['easy','normal','hard'].includes(match.difficulty)) return null;
+    var roster=[];
+    match.players.filter(function(p){return p.isBot;}).forEach(function(p){
+      var id=p.persona;
+      if(!Number.isInteger(id)||id<0||id>3||roster.indexOf(id)!==-1) id=[0,1,2,3].find(function(i){return roster.indexOf(i)===-1;});
+      roster.push(id);
+    });
+    if(roster.length!==match.players.length-1) return null;
+    var opening=match.openingTurn;
+    return {roster:roster,difficulty:match.difficulty,
+      openingTurn:Number.isInteger(opening)&&opening>=0&&opening<match.players.length?(opening+1)%match.players.length:null};
+  }
+  function startGameLocal(numBots, replay){
     if(onlineJoining){toast(T('online.joining'));return false;}
     if(!replaceLocalSave()) return false;
     advRun=null;
     TUTORIAL = false;
-    GAME_MODE = 'local'; MY_ID = 'human'; winShown = false; powerToastShown = false; lastLogShown = null; seenCardIds = {}; discardMode = false; discardMarks = [];
-    botTimer = null; gameFlags = {hit:false};
+    GAME_MODE = 'local'; MY_ID = 'human';
+    clearTimeout(botTimer); botTimer=null;
+    resetGameUi();
+    sceneSession++;
+    var oldReaction=document.querySelector('#screenGame .reaction');
+    if(oldReaction) oldReaction.remove();
+    fxLayer.innerHTML='';
+    lastTurnSound=null;
     var players = [newPlayer('human',T('you'),false)];
-    var roster=shuffle([0,1,2,3]);
-    if(firstDoctor>=0) roster.unshift(roster.splice(roster.indexOf(firstDoctor),1)[0]);
+    var roster=replay?replay.roster.slice():shuffle([0,1,2,3]);
+    if(!replay&&firstDoctor>=0) roster.unshift(roster.splice(roster.indexOf(firstDoctor),1)[0]);
     for(var i=0;i<numBots;i++){
       var id=roster[i], cpu=newPlayer('bot'+i,botNames()[id],true);
       cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
     }
-    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, players: players, deck: buildDeck(), discard: [], turn: Math.floor(Math.random()*players.length), turnCount:0, log: [], over: false, winnerId:null, difficulty: difficulty };
+    var opening=replay&&replay.openingTurn!==null?replay.openingTurn:Math.floor(Math.random()*players.length);
+    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
     showScreen('game');
@@ -560,9 +582,10 @@
     if(GAME_MODE!=='local'||!state||state.over||document.hidden||document.getElementById('screenGame').hidden) return;
     var p=currentPlayer(), session=state, turn=state.turnCount;
     if(p.isBot) botTimer=setTimeout(function(){
+      if(state!==session||state.over||state.turnCount!==turn) return;
       botTimer=null;
-      if(state===session&&!state.over&&state.turnCount===turn&&!document.hidden) runBotTurn(p);
-    },850);
+      if(!document.hidden) runBotTurn(p);
+    },reduceMotion&&!TUTORIAL&&!state.adv?500:850);
   }
   function advanceTurn(){
     if(state.adv) advTurnHooks();
@@ -1996,6 +2019,8 @@
     return m;
   }
   function animatePlays(before){
+    var animationScene=sceneSession;
+    function stillPlaying(){return state&&sceneSession===animationScene;}
     var cur = slotSnapshot(), counts = {deck:state.deck.length, discard:state.discard.length};
     var prev = prevSlots, pc = prevCounts;
     prevSlots = cur; prevCounts = counts;
@@ -2029,9 +2054,9 @@
       changes.forEach(function(ch){
         markTouched(ch.key, actor);
         var te = slotEl(ch.key); if(te && actor!==MY_ID) te.classList.add('touched');
-        setTimeout(function(){ var t2 = slotEl(ch.key); if(t2 && !touchInfo(ch.key)) t2.classList.remove('touched'); }, 2700);
+        setTimeout(function(){ if(!stillPlaying())return; var t2 = slotEl(ch.key); if(t2 && !touchInfo(ch.key)) t2.classList.remove('touched'); }, 2700);
       });
-      setTimeout(function(){ if(state && !state.over) renderOpponents(); }, 2750);   /* el rival recupera la calma */
+      setTimeout(function(){ if(stillPlaying() && !state.over) renderOpponents(); }, 2750);   /* el rival recupera la calma */
     }
     if(reduceMotion || !canFx || document.hidden) return;
     /* de dónde sale la carta: de mi mano si la jugué yo, o del rival que actuó */
@@ -2062,6 +2087,7 @@
       if(html && first){ var r1 = first.getBoundingClientRect(); flyRealCard(html, from, {x:r1.left+r1.width/2, y:r1.top+r1.height/2}); }
       changes.forEach(function(ch){
         setTimeout(function(){
+          if(!stillPlaying())return;
           var e2 = slotEl(ch.key); if(!e2) return;
           e2.classList.add('anim-'+ch.type);
           var tint = (ch.type==='shield' || ch.type==='destroy' || ch.type==='place') ? (e2.style.getPropertyValue('--slot-color').trim() || null) : null;
@@ -2072,7 +2098,7 @@
     } else if(!changes.length && newPlay && latest && latest.k==='glove'){
       var tb = document.querySelector('.table');
       if(html && tb){ var tr = tb.getBoundingClientRect(); flyRealCard(html, from, {x:tr.left+tr.width/2, y:tr.top+tr.height/2}); }
-      setTimeout(quarantineWave, html ? 420 : 0);
+      setTimeout(function(){if(stillPlaying())quarantineWave();}, html ? 420 : 0);
     }
     if(pc){
       if(counts.discard>pc.discard) bump('discardPile');
@@ -2547,8 +2573,29 @@
     document.getElementById('helpOverlay').addEventListener('click', function(e){ if(e.target.id==='helpOverlay') root.innerHTML=''; });
   }
 
+  function localMatchRecap(player){
+    var healthy=readyCount(player), infected=0, immune=0;
+    COLORS.forEach(function(c){
+      var organ=player.board[c];
+      if(organ&&organ.status==='infected')infected++;
+      if(organ&&organ.status==='immune')immune++;
+    });
+    return {healthy:healthy,infected:infected,immune:immune,
+      tip:healthy===COLORS.length?'win.tipComplete':healthy===COLORS.length-1?(infected?'win.tipCloseCure':'win.tipClose'):infected?'win.tipCure':'win.tipBuild'};
+  }
+  function localRecapHTML(player){
+    var recap=localMatchRecap(player);
+    return '<section class="match-recap" aria-label="'+T('win.yourResult')+'">'+
+      '<h3>'+T('win.yourResult')+'</h3><div class="match-recap-grid">'+
+      '<div><strong>'+recap.healthy+'/'+COLORS.length+'</strong><span>'+T('win.healthy')+'</span></div>'+
+      '<div><strong>'+recap.infected+'</strong><span>'+T('win.infected')+'</span></div>'+
+      '<div><strong>'+recap.immune+'</strong><span>'+T('win.immune')+'</span></div></div>'+
+      '<p class="match-tip">'+T(recap.tip)+'</p></section>';
+  }
+
   function showWin(winner){
     state.over = true;
+    var endedMatch=state, replay=localRematchOptions(state,GAME_MODE,TUTORIAL);
     render();
     var tEl = document.getElementById('toastEl'); if(tEl) tEl.classList.remove('show');
     var root = document.getElementById('overlayRoot');
@@ -2575,14 +2622,23 @@
     root.innerHTML = '<div class="overlay"><div class="confetti-rain" aria-hidden="true">'+rain+'</div><div class="modal win-modal'+(iWon?' won':'')+'">'+
       '<div class="win-body" aria-hidden="true">'+body+'</div>'+
       '<h2>'+(iWon ? T('win.me') : escapeHtml(T('win.other',{n:winner.name}))) +'</h2>'+
-      '<p>'+msg+'</p>'+rewardSummary(previousXP)+achHTML+
+      '<p>'+msg+'</p>'+(replay?localRecapHTML(me()):'')+rewardSummary(previousXP)+achHTML+
       (advBlock ? advBlock.html :
       GAME_MODE==='online'
         ? (isOnlineHost ? '<button id="rematch">'+T('win.rematch')+'</button>' : '<p class="rematch-wait">'+T('win.waitRematch')+'</p>')+
           '<button id="playAgain" class="modal-sound">'+T('btn.leaveLobby')+'</button>'
+        : replay?'<button id="localRematch">'+T('win.localRematch')+'</button>'+
+          '<p class="rematch-note">'+T('win.newHand')+'</p><button id="playAgain" class="modal-sound">'+T('win.changeMatch')+'</button>'
         : '<button id="playAgain">'+T('win.again')+'</button>')+
       '</div></div>';
     if(advBlock) advBlock.bind(root);
+    var localReplay=document.getElementById('localRematch');
+    if(localReplay) localReplay.addEventListener('click',function(){
+      if(localReplay.disabled||state!==endedMatch)return;
+      localReplay.disabled=true;
+      if(startGameLocal(replay.roster.length,replay))root.innerHTML='';
+      else localReplay.disabled=false;
+    });
     var pa = document.getElementById('playAgain');
     if(pa) pa.addEventListener('click', function(){
       root.innerHTML='';
@@ -2625,6 +2681,7 @@
       !['easy','normal','hard'].includes(m.difficulty)||!Array.isArray(m.deck)||!Array.isArray(m.discard)||
       !Array.isArray(m.log)||m.log.length>40)fail();
     if(b.mode==='local' && m.adv)fail();
+    if(m.openingTurn!==undefined&&(b.mode!=='local'||!integer(m.openingTurn,0,m.players.length-1)))fail();
     if(m.powerRules!==undefined && (m.powerRules!==POWER_RULES_V2 || b.mode!=='local'))fail();
     if(b.mode!=='local' && (!m.adv||m.adv.mode!==b.mode||!integer(m.adv.level,1,1000000000)||
         !Array.isArray(m.adv.rules)||!Array.isArray(m.adv.perks)||!m.adv.used||typeof b.signature!=='string'))fail();

@@ -214,6 +214,13 @@
       'win.me': '¡Ganaste!', 'win.other': '{n} gana',
       'win.meMsg': '¡Has completado un cuerpo sano antes que nadie!', 'win.otherMsg': '{n} ha completado su cuerpo primero.',
       'win.again': 'Jugar otra vez',
+      'win.localRematch': 'Revancha', 'win.changeMatch': 'Cambiar partida', 'win.newHand': 'Mismos rivales, nueva mano.',
+      'win.yourResult': 'Tu cuerpo al terminar', 'win.healthy': 'Sanos (total)', 'win.infected': 'Infectados', 'win.immune': 'Inmunes',
+      'win.tipComplete': '¡Objetivo cumplido! Cuatro órganos sanos.',
+      'win.tipClose': 'Te faltó un órgano sano. Recuerda proteger los que ya tienes.',
+      'win.tipCloseCure': '¡Por un órgano! Curar el infectado habría completado tu cuerpo.',
+      'win.tipCure': 'Los órganos infectados no cuentan para ganar. Prueba a curarlos con anticuerpos.',
+      'win.tipBuild': 'Si tu mano no tiene cartas útiles, descarta para buscar nuevos órganos.',
       'sound.aria': 'Sonido y vibración', 'sound.on': 'Sonido y vibración: sí', 'sound.off': 'Sonido y vibración: no',
 
       /* registro de la partida */
@@ -498,6 +505,13 @@
       'win.me': 'You won!', 'win.other': '{n} wins',
       'win.meMsg': 'You completed a healthy body before anyone else!', 'win.otherMsg': '{n} completed their body first.',
       'win.again': 'Play again',
+      'win.localRematch': 'Rematch', 'win.changeMatch': 'Change match', 'win.newHand': 'Same opponents, new hand.',
+      'win.yourResult': 'Your body at the finish', 'win.healthy': 'Healthy (total)', 'win.infected': 'Infected', 'win.immune': 'Immune',
+      'win.tipComplete': 'Goal achieved! Four healthy organs.',
+      'win.tipClose': 'One healthy organ short. Remember to protect the ones you already have.',
+      'win.tipCloseCure': 'So close! Curing the infected organ would have completed your body.',
+      'win.tipCure': 'Infected organs do not count toward victory. Try curing them with antibodies.',
+      'win.tipBuild': 'If you have no useful cards, discard to look for new organs.',
       'sound.aria': 'Sound and vibration', 'sound.on': 'Sound and vibration: on', 'sound.off': 'Sound and vibration: off',
 
       'log.deckRecycled': 'The deck is reshuffled from the discard pile.',

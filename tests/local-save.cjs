@@ -24,6 +24,8 @@ const before=JSON.stringify(ctx.state);
 invalid(b=>b.match.deck.push(b.match.players[0].hand[0]));
 invalid(b=>b.match.deck.pop());
 invalid(b=>b.match.turn=99);
+invalid(b=>b.match.openingTurn=99);
+invalid(b=>b.match.openingTurn=0.5);
 invalid(b=>b.match.powerRules=99);
 invalid(b=>b.match.players[0].hand[0].type='fake');
 ctx.state=null;ctx.resumeLocalGame();assert.equal(JSON.stringify(ctx.state),before);assert.equal(rendered,1);assert.equal(scheduled,1);
