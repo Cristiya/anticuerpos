@@ -1318,18 +1318,22 @@
      Los sonidos se sintetizan con Web Audio (sin archivos). La vibración usa navigator.vibrate (Android).
      Un único interruptor, recordado en localStorage, activa o silencia ambos. */
   var Sfx = (function(){
-    var on = true, ctx = null, master = null, lastAt = {};
-    try{ on = localStorage.getItem('anticuerpos_sfx')!=='0'; }catch(e){}
+    var on = true, haptics=true, ctx = null, master = null, lastAt = {},active=[];
+    try{ on = localStorage.getItem('anticuerpos_sfx')!=='0';haptics=localStorage.getItem('anticuerpos_haptics')!=='0'; }catch(e){}
     function ensure(){
-      if(!on) return null;
+      if(!on||document.hidden) return null;
       try{
         if(!ctx){
           var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
-          ctx = new AC(); master = ctx.createGain(); master.gain.value = .5; master.connect(ctx.destination);
+          ctx = new AC(); master = ctx.createGain(); master.gain.value = .42; master.connect(ctx.destination);
         }
-        if(ctx.state==='suspended') ctx.resume();
+        if(ctx.state==='suspended') Promise.resolve(ctx.resume()).catch(function(){});
       }catch(e){ return null; }
       return ctx;
+    }
+    function trackSource(node,other){
+      active.push(node);
+      node.onended=function(){active=active.filter(function(s){return s!==node;});try{node.disconnect();other.forEach(function(n){n.disconnect();});}catch(e){}};
     }
     function tone(f, dur, type, vol, when, to){
       var c = ensure(); if(!c) return;
@@ -1337,7 +1341,7 @@
       o.type = type||'sine'; o.frequency.setValueAtTime(f, t);
       if(to) o.frequency.exponentialRampToValueAtTime(to, t+dur);
       g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol||.25, t+.012); g.gain.exponentialRampToValueAtTime(.0001, t+dur);
-      o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.03);
+      o.connect(g); g.connect(master);trackSource(o,[g]);o.start(t);o.stop(t+dur+.03);
     }
     function noise(dur, vol, lp){
       var c = ensure(); if(!c) return;
@@ -1345,9 +1349,9 @@
       for(var i=0;i<len;i++) d[i] = (Math.random()*2-1)*(1-i/len);
       var s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
       s.buffer = buf; f.type = 'lowpass'; f.frequency.value = lp||800; g.gain.value = vol||.2;
-      s.connect(f); f.connect(g); g.connect(master); s.start();
+      s.connect(f); f.connect(g); g.connect(master);trackSource(s,[f,g]);s.start();
     }
-    function vib(p){ if(on && navigator.vibrate){ try{ navigator.vibrate(p); }catch(e){} } }
+    function vib(p){ if(on && haptics && !document.hidden && navigator.vibrate){ try{ navigator.vibrate(p); }catch(e){} } }
     function notes(list, step, type, vol){ list.forEach(function(f,i){ tone(f, i===list.length-1 ? .35 : .16, type||'sine', vol||.22, i*step); }); }
     var sounds = {
       tap:        function(){ tone(880,.05,'triangle',.1); vib(8); },
@@ -1357,6 +1361,15 @@
       cure:       function(){ notes([523,659,784],.08,'sine',.2); vib(30); },
       vaccinate:  function(){ tone(660,.1,'triangle',.24); tone(990,.2,'triangle',.2,.09); vib([15,30,15]); },
       immune:     function(){ notes([523,659,784,1046],.07,'triangle',.2); vib([20,30,20,30,40]); },
+      weaken:     function(){ tone(630,.15,'triangle',.17,0,320);noise(.12,.08,1500);vib([25,25,30]); },
+      barrier:    function(){ tone(330,.12,'triangle',.17);tone(660,.22,'sine',.22,.08);vib(35); },
+      revive:     function(){ tone(260,.16,'sine',.16,0,520);tone(780,.25,'triangle',.17,.12);vib([20,25,30]); },
+      epidemic:   function(){ noise(.25,.12,1000);tone(195,.32,'triangle',.19,0,90);vib([40,25,40]); },
+      anesthesia: function(){ tone(440,.36,'sine',.19,0,175);vib(25); },
+      adrenaline: function(){ tone(300,.09,'triangle',.19,0,600);tone(510,.19,'triangle',.19,.08,960);vib([20,20,25]); },
+      recover:    function(){ tone(370,.1,'sine',.15);tone(740,.2,'triangle',.16,.09);vib(18); },
+      campaign:   function(){ notes([392,588,880],.08,'triangle',.17);vib([15,20,15]); },
+      power:      function(){ tone(250,.12,'triangle',.15,0,500);tone(750,.2,'sine',.19,.1);vib(25); },
       discard:    function(){ tone(420,.13,'sine',.16,0,260); vib(10); },
       draw:       function(){ tone(780,.05,'triangle',.07); tone(980,.05,'triangle',.06,.07); },
       turn:       function(){ tone(660,.08,'sine',.18); tone(880,.15,'sine',.2,.09); vib(25); },
@@ -1365,29 +1378,51 @@
     };
     var api = {
       play: function(name){
-        if(!on || !sounds[name]) return;
+        if(!on || document.hidden || !sounds[name]) return;
         var now = Date.now(); if(now-(lastAt[name]||0) < 90) return;   /* evita repeticiones por re-renders */
         lastAt[name] = now; sounds[name]();
       },
       isOn: function(){ return on; },
+      hapticsOn:function(){return haptics;},
+      setHaptics:function(v){haptics=!!v;try{localStorage.setItem('anticuerpos_haptics',haptics?'1':'0');}catch(e){}if(!haptics&&navigator.vibrate)try{navigator.vibrate(0);}catch(e){}},
+      quiet:function(){active.slice().forEach(function(source){try{source.stop();}catch(e){}});active=[];if(navigator.vibrate)try{navigator.vibrate(0);}catch(e){}if(ctx&&ctx.state==='running')Promise.resolve(ctx.suspend()).catch(function(){});},
       set: function(v){
         on = !!v;
         try{ localStorage.setItem('anticuerpos_sfx', on ? '1' : '0'); }catch(e){}
-        if(on) api.play('tap');
+        if(master&&ctx){master.gain.setTargetAtTime(on ? .42 : 0,ctx.currentTime,.01);}
+        if(on) api.play('tap');else api.quiet();
+        if(typeof Music!=='undefined')Music.sync();
         refreshSoundUI();
       },
       unlock: ensure
     };
     return api;
   })();
+  // Pista local, opcional; sólo se reproduce al activarla. El botón general silencia todo.
+  var Music=(function(){
+    var enabled=false,track=null,starting=false,failed=false,attempt=0;
+    try{enabled=localStorage.getItem('anticuerpos_music')==='1';}catch(e){}
+    function allowed(){var game=document.getElementById('screenGame');return enabled&&Sfx.isOn()&&!document.hidden&&game&&!game.hidden&&state&&!state.over;}
+    function pause(){attempt++;starting=false;if(track)track.pause();}
+    function sync(){
+      if(!allowed()){pause();return;}
+      if(starting||failed)return;
+      try{
+        if(!track){track=new Audio('audio/laboratory-loop.mp3');track.loop=true;track.preload='none';track.volume=.43;track.addEventListener('error',function(){failed=true;});}
+        if(track.paused){var id=++attempt;starting=true;Promise.resolve(track.play()).then(function(){if(id!==attempt)return;starting=false;if(!allowed())pause();},function(){if(id===attempt)starting=false;});}
+      }catch(e){starting=false;}
+    }
+    return {isOn:function(){return enabled;},set:function(v){enabled=!!v;if(!enabled&&failed){track=null;failed=false;}try{localStorage.setItem('anticuerpos_music',enabled?'1':'0');}catch(e){}sync();refreshSoundUI();},sync:sync,pause:pause};
+  })();
   function refreshSoundUI(){
     var b = document.getElementById('btnSound');
     if(b){ b.classList.toggle('off', !Sfx.isOn()); b.setAttribute('aria-pressed', Sfx.isOn() ? 'true' : 'false'); }
     var h = document.getElementById('helpSound');
     if(h) h.textContent = T(Sfx.isOn() ? 'sound.on' : 'sound.off');
+    var music=document.getElementById('helpMusic');if(music){music.textContent=T(Music.isOn()?'sound.musicOn':'sound.musicOff');music.setAttribute('aria-pressed',String(Music.isOn()));}
   }
   /* el navegador solo deja sonar tras un gesto del usuario */
-  document.addEventListener('pointerdown', function(){ Sfx.unlock(); }, {once:true, passive:true});
+  document.addEventListener('pointerdown', function(){ Sfx.unlock(); Music.sync(); }, {passive:true});
 
   /* ================= Ajustes de accesibilidad ================= */
   function loadA11y(){
@@ -1409,6 +1444,7 @@
     ['large','cb','rm'].forEach(function(k){ if(A11Y[k]) h.setAttribute('data-'+k, ''); else h.removeAttribute('data-'+k); });
     h.setAttribute('data-graphics',GRAPHICS);
     reduceMotion = GRAPHICS==='low' || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!A11Y.rm;
+    if(reduceMotion&&typeof fxEpoch==='number')clearPlayFx();
   }
   function saveA11y(){ try{ localStorage.setItem('anticuerpos_a11y', JSON.stringify(A11Y)); }catch(e){} applyA11y(); updateScene(document.getElementById('screenGame'),STATS.mat); }
   var CB_MARK = {heart:'♥', brain:'◆', lung:'▲', kidney:'●', wild:'★'};   /* símbolo por color para el modo daltónico */
@@ -1644,10 +1680,14 @@
     }).join('');
     root.innerHTML = '<div class="overlay" id="a11yOverlay"><div class="modal"><h3>'+T('a11y.title')+'</h3>'+row('large')+row('cb')+row('rm')+
       '<label class="a11y-row"><span><b>'+T('graphics.title')+'</b><small>'+T('graphics.desc')+'</small></span><select id="graphicsSelect" class="graphics-select">'+qualities+'</select></label>'+
+      '<label class="a11y-row"><span><b>'+T('sound.music')+'</b><small>'+T('sound.musicDesc')+'</small></span><input type="checkbox" id="musicToggle"'+(Music.isOn()?' checked':'')+'></label>'+
+      '<label class="a11y-row"><span><b>'+T('sound.haptics')+'</b><small>'+T('sound.hapticsDesc')+'</small></span><input type="checkbox" id="hapticsToggle"'+(Sfx.hapticsOn()?' checked':'')+'></label>'+
       '<button id="a11yClose">'+T('help.close')+'</button></div></div>';
     Array.prototype.forEach.call(root.querySelectorAll('input[data-a11y]'), function(i){
       i.addEventListener('change', function(){ A11Y[i.getAttribute('data-a11y')] = i.checked; saveA11y(); });
     });
+    document.getElementById('musicToggle').addEventListener('change',function(e){Music.set(e.target.checked);});
+    document.getElementById('hapticsToggle').addEventListener('change',function(e){Sfx.setHaptics(e.target.checked);});
     document.getElementById('graphicsSelect').addEventListener('change',function(e){saveGraphics(e.target.value);});
     document.getElementById('a11yClose').addEventListener('click', function(){ root.innerHTML = ''; });
     document.getElementById('a11yOverlay').addEventListener('click', function(e){ if(e.target.id==='a11yOverlay') root.innerHTML = ''; });
@@ -2372,7 +2412,7 @@
     forest:['.sc-fly,.sc-leaf','M-6 5Q-9-5 7-7Q8 7-6 5L2-2'],
     cosmos:['.sc-star,.sc-satellite','M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z']
   };
-  var sceneColors={place:'#86edff',infect:'#d859fa',cure:'#21efbd',shield:'#5bb7ff',immune:'#ffdc60',destroy:'#ff705b'};
+  var sceneColors={place:'#86edff',infect:'#d859fa',cure:'#21efbd',shield:'#5bb7ff',immune:'#ffdc60',weaken:'#e6ab55',destroy:'#ff705b'};
   function reactToPlay(game,ch,rect){
     var layer=game.querySelector('.ambient'), motion=sceneMotions[game.dataset.mat];
     if(GRAPHICS!=='high' || !layer || !motion || game.hidden || document.hidden || document.documentElement.hasAttribute('data-rm') ||
@@ -2381,7 +2421,7 @@
     if(!bounds.width || !bounds.height) return;
     var x=rect.left+rect.width/2-bounds.left, y=rect.top+rect.height/2-bounds.top;
     var kind=ch.type==='shield' && ch.to==='immune'?'immune':ch.type;
-    var bad=kind==='infect'||kind==='destroy', guarded=kind==='shield'||kind==='immune';
+    var bad=kind==='infect'||kind==='destroy'||kind==='weaken', guarded=kind==='shield'||kind==='immune';
     var color=sceneColors[kind], radius=Math.min(210,bounds.width*.4);
     var old=layer.querySelector('.reaction');
     if(old) old.remove();
@@ -2427,8 +2467,20 @@
   /* ---- Capa de efectos: cartas que vuelan, partículas y ondas (Web Animations; se omite con "reducir movimiento") ---- */
   var fxLayer = document.createElement('div'); fxLayer.id = 'fxLayer'; document.body.appendChild(fxLayer);
   var canFx = !!(window.Element && Element.prototype.animate);
-  var prevLogKey = null;
-  function fxDone(el, anim){ anim.onfinish = anim.oncancel = function(){ el.remove(); }; }
+  var prevLogKey = null,fxEpoch=0,FX_LIMIT=48;
+  function clearPlayFx(){
+    fxEpoch++;
+    if(fxLayer){
+      Array.prototype.forEach.call(fxLayer.children,function(el){if(el.getAnimations)el.getAnimations().forEach(function(a){a.cancel();});});
+      fxLayer.innerHTML='';
+    }
+    var reaction=document.querySelector('#screenGame .reaction');if(reaction)reaction.remove();
+  }
+  function fxRoom(){return fxLayer.children.length<FX_LIMIT;}
+  function fxDone(el, anim){
+    var timer=setTimeout(function(){el.remove();},1700);
+    anim.onfinish=anim.oncancel=function(){clearTimeout(timer);el.remove();};
+  }
   /* copia flotante de una carta (a partir de su HTML) colocada sobre un rectángulo de la pantalla */
   function cardGhost(html, rect){
     var g = document.createElement('div'); g.className = 'fly-real'; g.setAttribute('aria-hidden','true');
@@ -2445,7 +2497,7 @@
   }
   /* la carta jugada viaja hasta su destino: se agranda un instante y se encoge al llegar */
   function flyRealCard(html, from, to){
-    if(!canFx || !html || !from) return;
+    if(!canFx || !html || !from || !fxRoom()) return;
     var g = cardGhost(html, from);
     var fx = from.left+from.width/2, fy = from.top+from.height/2;
     var mx = (to.x-fx)*.28, my = (to.y-fy)*.28 - 26;
@@ -2460,19 +2512,23 @@
     place:   {n:7,  shape:'dot',   color:'var(--accent)',    spread:26, dur:540, ring:true},
     infect:  {n:11, shape:'drop',  color:'var(--treatment)', spread:40, dur:780, ring:true},
     cure:    {n:10, shape:'spark', color:'var(--ok)',        spread:28, rise:-38, dur:920, ring:true},
-    shield:  {n:9,  shape:'spark', color:'var(--accent)',    spread:34, dur:900, ring:true},
+    vaccinate:{n:7,shape:'spark',color:'#3596db',spread:32,dur:660,ring:true},
+    immune:  {n:12,shape:'spark',color:'#e4ae35',spread:43,dur:920,ring:true},
+    barrier: {n:8,shape:'shield',color:'#21ada3',spread:33,dur:760,ring:true},
+    weaken:  {n:8,shape:'shard',color:'#d89445',spread:34,dur:620,ring:true},
+    revive:  {n:10,shape:'spark',color:'#59c6a5',spread:32,rise:-25,dur:840,ring:true},
     destroy: {n:13, shape:'shard', color:'var(--c-heart)',   spread:50, fall:34, dur:840, ring:false}
   };
   function burst(rect, kind, tint){
     var cfg = FXCFG[kind]; if(!cfg || !canFx || reduceMotion || document.hidden) return;
     var cx = rect.left+rect.width/2, cy = rect.top+rect.height/2, col = tint || cfg.color, i;
-    if(cfg.ring){
+    if(cfg.ring&&fxRoom()){
       var r = document.createElement('i'); r.className = 'fxring';
       r.style.cssText = 'left:'+cx+'px;top:'+cy+'px;border-color:'+col;
       fxLayer.appendChild(r);
       fxDone(r, r.animate([{transform:'translate(-50%,-50%) scale(.5)', opacity:.85},{transform:'translate(-50%,-50%) scale(2.1)', opacity:0}], {duration:cfg.dur*.8, easing:'ease-out'}));
     }
-    for(i=0;i<(GRAPHICS==='balanced'?Math.ceil(cfg.n/2):cfg.n);i++){
+    for(i=0;i<(GRAPHICS==='balanced'?Math.ceil(cfg.n/2):cfg.n)&&fxRoom();i++){
       var p = document.createElement('i'); p.className = 'fxp '+cfg.shape;
       p.style.cssText = 'left:'+cx+'px;top:'+cy+'px;background:'+col;
       fxLayer.appendChild(p);
@@ -2486,7 +2542,7 @@
   }
   /* Cuarentena: una onda que recorre la mesa */
   function quarantineWave(){
-    if(!canFx || reduceMotion) return;
+    if(!canFx || reduceMotion || !fxRoom() || document.hidden) return;
     var t = document.querySelector('.table'), r = t ? t.getBoundingClientRect() : {left:innerWidth/2, top:innerHeight/2, width:0, height:0};
     var w = document.createElement('i'); w.className = 'fxwave';
     w.style.cssText = 'left:'+(r.left+r.width/2)+'px;top:'+(r.top+r.height/2)+'px';
@@ -2509,92 +2565,121 @@
     document.querySelectorAll('#hand .card').forEach(function(c){ m[c.getAttribute('data-card-id')] = {rect:c.getBoundingClientRect(), html:c.outerHTML}; });
     return m;
   }
-  function animatePlays(before){
-    var animationScene=sceneSession;
-    function stillPlaying(){return state&&sceneSession===animationScene;}
-    var cur = slotSnapshot(), counts = {deck:state.deck.length, discard:state.discard.length};
-    var prev = prevSlots, pc = prevCounts;
-    prevSlots = cur; prevCounts = counts;
-    var latest = state.log[0], logKey = latest ? JSON.stringify(latest) : null, newPlay = logKey!==prevLogKey;
-    prevLogKey = logKey;
-    if(!prev || state.log.length<=1) return;   /* partida nueva: nada que animar */
-    var changes = [];
+  // Comparar sólo el historial público. Se omiten entradas auxiliares de robo y turno.
+  function publicPlayEntries(previous,log){
+    var keys=log.map(function(entry){return JSON.stringify(entry);});
+    if(!Array.isArray(previous))return {keys:keys,entries:[]};
+    var overlap=Math.min(previous.length,keys.length);
+    for(;overlap>0;overlap--){
+      if(keys.slice(keys.length-overlap).every(function(k,i){return k===previous[i];}))break;
+    }
+    return {keys:keys,entries:log.slice(0,keys.length-overlap)};
+  }
+  function primaryPlay(entries){
+    var actions=['organ','infect','destroy','unvaccinate','heal','vaccinate','immunize','barrier','weaken','regen','epidemic','amputate','adrenaline','anesthesia','campaign','discard','hydra','wind','glove','recover.organ','recover.virus','recover.medicine','recover.treatment'];
+    return entries.find(function(e){return e&&(actions.indexOf(e.k)!==-1||String(e.k).indexOf('recover.')===0);})||entries.find(function(e){return e&&e.k==='power';})||null;
+  }
+  function playDeltas(prev,cur,action){
+    if(!prev)return [];
+    var list=[];
     Object.keys(cur).forEach(function(k){
-      if(prev[k]===undefined || prev[k]===cur[k]) return;
-      /* el estado lleva un "!" cuando el órgano tiene una barrera activa */
-      var ps = prev[k].replace('!',''), cs = cur[k].replace('!',''), pb = prev[k].indexOf('!')>-1, cb = cur[k].indexOf('!')>-1, type;
-      if(ps===cs){ if(cb && !pb) type = 'shield'; else return; }
-      else if(!cs || (ps==='immune' && cs==='vaccinated') || (ps==='vaccinated' && cs==='healthy')) type = 'destroy';
-      else if(!ps) type = 'place';
-      else if(cs==='infected') type = 'infect';
-      else if(cs==='immune' || cs==='vaccinated') type = 'shield';
-      else type = 'cure';
-      changes.push({key:k, type:type, to:cs});
+      if(prev[k]===undefined||prev[k]===cur[k])return;
+      var ps=prev[k].replace('!',''),cs=cur[k].replace('!',''),pb=prev[k].indexOf('!')>-1,cb=cur[k].indexOf('!')>-1,type;
+      if(ps===cs){if(cb&&!pb)type='barrier';else return;} // Expirar no es un ataque.
+      else if(!cs)type='destroy';
+      else if(!ps)type='place';
+      else if(cs==='infected')type='infect';
+      else if(ps==='infected'&&cs==='healthy')type=action&&(action.k==='hydra'||action.k==='wind')?'revive':'cure';
+      else if((ps==='immune'&&cs==='vaccinated')||(ps==='vaccinated'&&cs==='healthy')||(ps==='immune'&&cs==='healthy'))type='weaken';
+      else if(cs==='immune')type='immune';
+      else if(cs==='vaccinated')type='vaccinate';
+      else type='cure';
+      list.push({key:k,type:type,to:cs});
     });
-    /* sonido de la jugada: el efecto más fuerte de los que cambiaron */
-    if(changes.length){
-      var pri = ['destroy','infect','shield','cure','place'], top = null;
-      pri.some(function(t){ top = changes.find(function(ch){ return ch.type===t; }); return !!top; });
-      if(top) Sfx.play(top.type==='shield' ? (top.to==='immune' ? 'immune' : 'vaccinate') : top.type);
-    } else if(pc && counts.discard>pc.discard){
-      Sfx.play('discard');
+    return list;
+  }
+  function topPlayChange(changes){
+    var priorities=['destroy','infect','weaken','immune','barrier','vaccinate','revive','cure','place'];
+    for(var i=0;i<priorities.length;i++){var found=changes.find(function(ch){return ch.type===priorities[i];});if(found)return found;}
+    return null;
+  }
+  function playCue(action,top){
+    var special={epidemic:'epidemic',anesthesia:'anesthesia',adrenaline:'adrenaline',campaign:'campaign',regen:'revive',hydra:'revive',wind:'revive',barrier:'barrier',weaken:'weaken',amputate:'destroy',discard:'discard',glove:'epidemic',power:'power'};
+    if(action&&action.k.indexOf('recover.')===0)return 'recover';
+    return action&&special[action.k]||top&&top.type||null;
+  }
+  function playBadge(rect,kind){
+    if(!fxRoom()||!rect||!rect.width||reduceMotion||document.hidden)return;
+    var el=document.createElement('span');el.className='play-badge fx-'+kind;el.setAttribute('aria-hidden','true');
+    el.style.cssText='left:'+Math.max(58,Math.min(innerWidth-58,rect.left+rect.width/2))+'px;top:'+Math.max(38,rect.top-3)+'px';
+    el.textContent=T('fx.'+kind);fxLayer.appendChild(el);
+    fxDone(el,el.animate([{transform:'translate(-50%,8px) scale(.92)',opacity:0},{transform:'translate(-50%,0px) scale(1)',opacity:1,offset:.18},{transform:'translate(-50%,-6px)',opacity:1,offset:.73},{transform:'translate(-50%,-11px)',opacity:0}],{duration:880,easing:'ease-out'}));
+  }
+  function actionRect(action){
+    if(action&&action.p){
+      var id=action.p.oi||action.p.ai;
+      if(id&&id===MY_ID){var my=document.getElementById('myBoard');if(my)return my.getBoundingClientRect();}
+      // No mirar cartas privadas: los jugadores y sus posiciones son públicos.
+      var idx=opponentsOf(me()).findIndex(function(p){return p.id===id;});
+      var rival=document.querySelectorAll('.oppcard')[idx];if(rival)return rival.getBoundingClientRect();
     }
-    /* lo que acaba de cambiar un rival queda marcado unos segundos (también en pantallas sin efectos) */
-    var actor = latest && latest.p && latest.p.ai, from = null, html = null;
-    if(actor && changes.length && changes.length<=6){
+    var table=document.querySelector('.table');return table?table.getBoundingClientRect():null;
+  }
+  function animatePlays(before){
+    var cur=slotSnapshot(),counts={deck:state.deck.length,discard:state.discard.length},prev=prevSlots,pc=prevCounts;
+    prevSlots=cur;prevCounts=counts;
+    var recent=publicPlayEntries(prevLogKey,state.log);prevLogKey=recent.keys;
+    if(!prev||state.log.length<=1)return;
+    var latest=primaryPlay(recent.entries),changes=playDeltas(prev,cur,latest),top=topPlayChange(changes),cue=playCue(latest,top);
+    if(!latest&&!changes.length)return;
+    if(cue)Sfx.play(cue);
+    var animationScene=sceneSession,epoch=++fxEpoch,actor=latest&&latest.p&&latest.p.ai,from=null,html=null;
+    function stillPlaying(){return state&&!state.over&&!document.hidden&&!reduceMotion&&sceneSession===animationScene&&fxEpoch===epoch;}
+    if(actor&&changes.length<=6){
       changes.forEach(function(ch){
-        markTouched(ch.key, actor);
-        var te = slotEl(ch.key); if(te && actor!==MY_ID) te.classList.add('touched');
-        setTimeout(function(){ if(!stillPlaying())return; var t2 = slotEl(ch.key); if(t2 && !touchInfo(ch.key)) t2.classList.remove('touched'); }, 2700);
+        markTouched(ch.key,actor);
+        var te=slotEl(ch.key);if(te&&actor!==MY_ID)te.classList.add('touched');
+        setTimeout(function(){if(sceneSession!==animationScene)return;var t2=slotEl(ch.key);if(t2&&!touchInfo(ch.key))t2.classList.remove('touched');},2700);
       });
-      setTimeout(function(){ if(stillPlaying() && !state.over) renderOpponents(); }, 2750);   /* el rival recupera la calma */
+      if(changes.length)setTimeout(function(){if(sceneSession===animationScene&&state&&!state.over)renderOpponents();},2750);
     }
-    if(reduceMotion || !canFx || document.hidden) return;
-    /* de dónde sale la carta: de mi mano si la jugué yo, o del rival que actuó */
-    var handIds = me() ? me().hand.map(function(c){ return String(c.id); }) : [];
-    var gone = Object.keys(before||{}).filter(function(id){ return handIds.indexOf(id)<0; });
-    if(actor===MY_ID && gone.length){ from = before[gone[0]].rect; html = before[gone[0]].html; }
-    else if(actor && actor!==MY_ID){
-      var idx = opponentsOf(me()).map(function(p){ return p.id; }).indexOf(actor);
-      var oc = document.querySelectorAll('.oppcard')[idx], synth = cardForLog(latest);
-      if(oc && synth){
-        var orc = oc.getBoundingClientRect();
-        from = {left:orc.left+orc.width/2-52, top:orc.top+orc.height/2-70, width:104, height:146};
-        html = cardHTML(synth, {});
+    if(reduceMotion||!canFx||document.hidden||state.over)return;
+    var handIds=me()?me().hand.map(function(c){return String(c.id);}):[],gone=Object.keys(before||{}).filter(function(id){return handIds.indexOf(id)<0;});
+    if(latest&&latest.k!=='discard'&&latest.k.indexOf('recover.')!==0){
+      if(actor===MY_ID&&gone.length){from=before[gone[0]].rect;html=before[gone[0]].html;}
+      else if(actor&&actor!==MY_ID){
+        var idx=opponentsOf(me()).findIndex(function(p){return p.id===actor;});
+        var oc=document.querySelectorAll('.oppcard')[idx],synth=cardForLog(latest);
+        if(oc&&synth){var orc=oc.getBoundingClientRect();from={left:orc.left+orc.width/2-52,top:orc.top+orc.height/2-70,width:104,height:146};html=cardHTML(synth,{});}
       }
     }
-    if(top){
-      var playSession=sceneSession;
-      var game=document.getElementById('screenGame'), layer=game.querySelector('.ambient');
-      setTimeout(function(){
-        if(!state || reduceMotion || !layer || !layer.isConnected || game.hidden ||
-           sceneSession!==playSession) return;
-        var target=slotEl(top.key);
-        if(target) reactToPlay(game,top,target.getBoundingClientRect());
-      },top.type==='destroy'?160:(html?560:220));
-    }
-    if(changes.length && changes.length<=6){
-      var first = slotEl(changes[0].key);
-      if(html && first){ var r1 = first.getBoundingClientRect(); flyRealCard(html, from, {x:r1.left+r1.width/2, y:r1.top+r1.height/2}); }
+    if(changes.length&&changes.length<=6){
+      var first=slotEl((top||changes[0]).key);
+      if(html&&first){var r1=first.getBoundingClientRect();flyRealCard(html,from,{x:r1.left+r1.width/2,y:r1.top+r1.height/2});}
       changes.forEach(function(ch){
         setTimeout(function(){
           if(!stillPlaying())return;
-          var e2 = slotEl(ch.key); if(!e2) return;
-          e2.classList.add('anim-'+ch.type);
-          var tint = (ch.type==='shield' || ch.type==='destroy' || ch.type==='place') ? (e2.style.getPropertyValue('--slot-color').trim() || null) : null;
-          burst(e2.getBoundingClientRect(), ch.type, tint);
-          setTimeout(function(){ e2.classList.remove('anim-'+ch.type); }, 900);
-        }, ch.type==='destroy' ? 160 : (html ? 560 : 220));
+          var el=slotEl(ch.key);if(!el)return;
+          // Another action may have changed this organ before the animation arrived.
+          if(slotSnapshot()[ch.key]!==cur[ch.key])return;
+          var rect=el.getBoundingClientRect();
+          if(!rect.width||rect.right<0||rect.left>innerWidth)return;
+          var anim=ch.type==='vaccinate'||ch.type==='immune'||ch.type==='barrier'?'shield':ch.type==='revive'?'cure':ch.type;
+          el.classList.add('anim-'+anim);burst(rect,ch.type,ch.type==='place'?(el.style.getPropertyValue('--slot-color').trim()||null):null);
+          if(ch===top){
+            playBadge(rect,cue||ch.type);
+            var sceneType=ch.type==='immune'||ch.type==='vaccinate'||ch.type==='barrier'?'shield':ch.type==='revive'?'cure':ch.type;
+            reactToPlay(document.getElementById('screenGame'),{type:sceneType,to:ch.to},rect);
+          }
+          setTimeout(function(){el.classList.remove('anim-'+anim);},900);
+        },html?420:140);
       });
-    } else if(!changes.length && newPlay && latest && latest.k==='glove'){
-      var tb = document.querySelector('.table');
-      if(html && tb){ var tr = tb.getBoundingClientRect(); flyRealCard(html, from, {x:tr.left+tr.width/2, y:tr.top+tr.height/2}); }
-      setTimeout(function(){if(stillPlaying())quarantineWave();}, html ? 420 : 0);
+    }else if(latest&&cue&&cue!=='discard'){
+      var rect=actionRect(latest);
+      if(rect&&html)flyRealCard(html,from,{x:rect.left+rect.width/2,y:rect.top+rect.height/2});
+      setTimeout(function(){if(!stillPlaying())return;var target=actionRect(latest);if(target){playBadge(target,cue);if(cue==='epidemic')quarantineWave();}},html?400:100);
     }
-    if(pc){
-      if(counts.discard>pc.discard) bump('discardPile');
-      if(counts.deck<pc.deck) bump('drawPile');
-    }
+    if(pc){if(counts.discard>pc.discard)bump('discardPile');if(counts.deck<pc.deck)bump('drawPile');}
   }
   function bump(id){
     var el = document.getElementById(id); if(!el) return;
@@ -3094,11 +3179,12 @@
       (state && state.adv ? '<li>'+advInfoHTML()+'</li>' : '')+
       '</ul>'+
       '<button id="helpClose">'+T('help.close')+'</button>'+
-      '<button id="helpSound" class="modal-sound"></button>'+(canSaveLocal()?'<button id="helpSaveExit" class="modal-sound">'+T('resume.saveExit')+'</button>':'')+
+      '<button id="helpSound" class="modal-sound"></button><button id="helpMusic" class="modal-sound" aria-pressed="false"></button>'+(canSaveLocal()?'<button id="helpSaveExit" class="modal-sound">'+T('resume.saveExit')+'</button>':'')+
       '<button id="helpLeave" class="modal-secondary">'+T('help.leave')+'</button>'+
       '</div></div>';
     refreshSoundUI();
     document.getElementById('helpSound').addEventListener('click', function(){ Sfx.set(!Sfx.isOn()); });
+    document.getElementById('helpMusic').addEventListener('click',function(){Music.set(!Music.isOn());});
     document.getElementById('helpClose').addEventListener('click', function(){ root.innerHTML=''; });
     var saveExit=document.getElementById('helpSaveExit');
     if(saveExit) saveExit.addEventListener('click',function(){
@@ -3142,6 +3228,7 @@
 
   function showWin(winner){
     state.over = true;
+    clearPlayFx();Music.pause();
     var endedMatch=state, replay=localRematchOptions(state,GAME_MODE,TUTORIAL);
     render();
     var tEl = document.getElementById('toastEl'); if(tEl) tEl.classList.remove('show');
@@ -3162,12 +3249,13 @@
         (s && s.status==='immune' ? '<span class="win-shield">'+SHIELD_ICON+'</span>' : '')+'</div>';
     }).join('');
     var rain = '';
+    var tournamentVictory=iWon&&state.adv&&state.adv.mode==='event'&&state.adv.level===3;
     if(iWon && !reduceMotion){
       for(var n=0;n<(GRAPHICS==='balanced'?20:40);n++){
         rain += '<i class="cf" style="left:'+(Math.random()*100).toFixed(1)+'%;--d:'+(Math.random()*1.6).toFixed(2)+'s;--t:'+(2.6+Math.random()*2).toFixed(2)+'s;--r:'+Math.round(Math.random()*720-360)+'deg;--x:'+Math.round(Math.random()*120-60)+'px;background:var(--c-'+COLORS[n%4]+')"></i>';
       }
     }
-    root.innerHTML = '<div class="overlay"><div class="confetti-rain" aria-hidden="true">'+rain+'</div><div class="modal win-modal'+(iWon?' won':'')+'">'+
+    root.innerHTML = '<div class="overlay"><div class="confetti-rain" aria-hidden="true">'+rain+'</div><div class="modal win-modal'+(iWon?' won':'')+(tournamentVictory?' tournament-win':'')+'">'+
       '<div class="win-body" aria-hidden="true">'+body+'</div>'+
       '<h2>'+(iWon ? T('win.me') : escapeHtml(T('win.other',{n:winner.name}))) +'</h2>'+
       '<p>'+msg+'</p>'+(replay?localRecapHTML(me()):'')+rewardSummary(previousXP,previousCollection)+achHTML+
@@ -3322,14 +3410,11 @@
   /* ================= SCREEN SWITCHING ================= */
   var sceneSession=0;
   function showScreen(name){
-    if(name!=='game'){
-      sceneSession++;
-      var oldReaction=document.querySelector('#screenGame .reaction');
-      if(oldReaction) oldReaction.remove();
-    }
+    sceneSession++;clearPlayFx();
     document.getElementById('screenSetup').hidden = name!=='setup';
     document.getElementById('screenLobby').hidden = name!=='lobby';
     document.getElementById('screenGame').hidden = name!=='game';
+    Music.sync();
     /* entrada suave de la pantalla que aparece */
     var target = document.getElementById({setup:'screenSetup', lobby:'screenLobby', game:'screenGame'}[name]);
     if(target && !reduceMotion){
@@ -3366,11 +3451,12 @@
   }
   document.addEventListener('visibilitychange',function(){
     document.documentElement.toggleAttribute('data-background',document.hidden);
+    if(document.hidden){clearPlayFx();Sfx.quiet();Music.pause();}else Music.sync();
     if(document.hidden && statsWriteTimer!==null) saveStats();
     if(document.hidden && GAME_MODE==='local'){clearTimeout(botTimer);botTimer=null;}
     else if(!document.hidden && GAME_MODE==='local') scheduleLocalBot();
   });
-  window.addEventListener('pagehide',function(){ if(statsWriteTimer!==null) saveStats(); });
+  window.addEventListener('pagehide',function(){ Music.pause();Sfx.quiet();if(statsWriteTimer!==null) saveStats(); });
   applyStaticI18n();
   refreshProgress();
   document.getElementById('btnProgress').addEventListener('click',showRewards);

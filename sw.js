@@ -1,4 +1,4 @@
-var CACHE = 'anticuerpos-v60';
+var CACHE = 'anticuerpos-v61';
 var ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ var ASSETS = [
   './interface.css',
   './i18n.js',
   './app.js',
+  './audio/laboratory-loop.mp3',
   './vendor/firebase-app-compat.js',
   './vendor/firebase-auth-compat.js',
   './vendor/firebase-firestore-compat.js',
@@ -48,10 +49,25 @@ self.addEventListener('activate', function(e){
   );
 });
 
+// The single bundled music file also works offline for media range requests.
+async function musicResponse(request){
+  var cache=await caches.open(CACHE),url=new URL('audio/laboratory-loop.mp3',self.registration.scope).href;
+  var hit=await cache.match(url);
+  if(!hit){hit=await fresh(url);if(hit.ok)await cache.put(url,hit.clone());}
+  var range=request.headers.get('Range');
+  if(!range||!hit.ok)return hit;
+  var bytes=await hit.arrayBuffer(),size=bytes.byteLength,m=/^bytes=(\d*)-(\d*)$/.exec(range);
+  var start=m&&m[1]?Number(m[1]):m&&m[2]?Math.max(0,size-Number(m[2])):NaN;
+  var end=m&&m[1]&&m[2]?Math.min(size-1,Number(m[2])):size-1;
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+  return new Response(bytes.slice(start,end+1),{status:206,headers:{'Content-Type':'audio/mpeg','Content-Range':'bytes '+start+'-'+end+'/'+size,'Content-Length':String(end-start+1),'Accept-Ranges':'bytes'}});
+}
 self.addEventListener('fetch', function(e){
   if(e.request.method!=='GET') return;
   var url = new URL(e.request.url);
   if(url.origin !== location.origin) return; // never intercept Firebase/network calls
+
+  if(url.pathname===new URL('audio/laboratory-loop.mp3',self.registration.scope).pathname){e.respondWith(musicResponse(e.request));return;}
 
   if(url.pathname.startsWith(new URL('vendor/', self.registration.scope).pathname)){
     e.respondWith(caches.open(CACHE).then(function(c){

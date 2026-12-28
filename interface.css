@@ -313,3 +313,22 @@ html[data-graphics="low"] :is(.overlay,.topbar,.handbar,.zoom-layer){
 .collection-new{margin-top:7px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .collection-new ul{margin:4px 0 0;padding-left:17px;font-size:.8rem}
 @media(min-width:650px){.collection-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Feedback localized to the affected organ; no full-screen flashes. */
+.play-badge{position:fixed;z-index:1;pointer-events:none;white-space:nowrap;max-width:116px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;border-radius:20px;font-size:.7rem;line-height:1.15;font-weight:800;letter-spacing:.01em;background:#153b48;color:#fff;border:1px solid #ffffffa6;box-shadow:0 2px 6px #0003}
+.play-badge.fx-infect,.play-badge.fx-epidemic{background:#71358c}
+.play-badge.fx-destroy{background:#933b40}
+.play-badge.fx-weaken{background:#825020}
+.play-badge.fx-cure,.play-badge.fx-revive,.play-badge.fx-recover{background:#126c59}
+.play-badge.fx-immune{background:#795416}
+.play-badge.fx-vaccinate,.play-badge.fx-barrier,.play-badge.fx-campaign{background:#185b82}
+.play-badge.fx-adrenaline,.play-badge.fx-power{background:#524390}
+.fxp.shield{clip-path:polygon(50% 0,95% 22%,90% 64%,50% 100%,10% 64%,5% 22%);width:10px;height:12px;border-radius:0}
+.slot.anim-weaken{animation:slot-weaken .65s ease-out}
+@keyframes slot-weaken{0%{box-shadow:0 0 0 0 #d8944590}40%{box-shadow:0 0 0 7px #d8944560}100%{box-shadow:0 0 0 0 transparent}}
+.win-modal.won .win-body::before{animation:halo 2.4s ease-in-out 2}
+.win-modal.tournament-win{border-color:#d6a53c;box-shadow:0 0 0 2px #d6a53c70,var(--shadow)}
+.win-modal.tournament-win .win-body::before{background:radial-gradient(closest-side,#e5b54f80,transparent)}
+@media(prefers-reduced-motion:reduce){.slot.anim-weaken{animation:none}.play-badge{display:none}.win-modal.won .win-body::before{animation:none}}
+html[data-rm] .slot.anim-weaken,html[data-graphics=low] .slot.anim-weaken{animation:none!important}
+.rx-weaken .rx-spark{border-radius:1px;transform:rotate(45deg);background:#d89445}

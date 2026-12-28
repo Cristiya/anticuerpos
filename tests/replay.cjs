@@ -9,7 +9,7 @@ const root={html:'',set innerHTML(html){
 },get innerHTML(){return this.html}};
 const ctx={Math,Date,gameFlags:{hit:false},COLORS:['heart','brain','lung','kidney'],HAND_SIZE:3,TUTORIAL:false,GAME_MODE:'local',MY_ID:'human',
   T:(k)=>k,difficulty:'hard',firstDoctor:2,onlineJoining:false,advRun:null,sceneSession:0,reduceMotion:true,
-  fxLayer:{innerHTML:'old'},STATS:{xp:0},Sfx:{play(){}},SHIELD_ICON:'',statCount(){},organIcon:k=>k,escapeHtml:s=>s,
+  fxLayer:{innerHTML:'old'},STATS:{xp:0},Sfx:{play(){}},Music:{pause(){}},clearPlayFx(){},SHIELD_ICON:'',statCount(){},organIcon:k=>k,escapeHtml:s=>s,
   botNames:()=>['A','B','C','D'],isOnlineHost:true,toast(){},clearSelection(){},render(){},saveStats(){},rewardSummary(){return ''},
   localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   document:{hidden:false,querySelector(){return null},getElementById(id){return id==='overlayRoot'?root:id==='screenGame'?{hidden:screen!=='game'}:elements.get(id)}},

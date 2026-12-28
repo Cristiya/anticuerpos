@@ -268,6 +268,11 @@
       'win.tipCloseCure': '¡Por un órgano! Curar el infectado habría completado tu cuerpo.',
       'win.tipCure': 'Los órganos infectados no cuentan para ganar. Prueba a curarlos con anticuerpos.',
       'win.tipBuild': 'Si tu mano no tiene cartas útiles, descarta para buscar nuevos órganos.',
+      'sound.music':'Música ambiental', 'sound.musicDesc':'Bucle instrumental durante las partidas; apagado por defecto.', 'sound.musicOn':'Música ambiental: sí', 'sound.musicOff':'Música ambiental: no',
+      'sound.haptics':'Vibración', 'sound.hapticsDesc':'Respuesta táctil en dispositivos compatibles. El silencio general también la desactiva.',
+      'fx.place':'Órgano', 'fx.infect':'Infección', 'fx.cure':'Curación', 'fx.vaccinate':'Vacuna', 'fx.immune':'Inmunidad', 'fx.barrier':'Barrera',
+      'fx.weaken':'Sin protección', 'fx.destroy':'Órgano perdido', 'fx.revive':'Regeneración', 'fx.epidemic':'Epidemia', 'fx.anesthesia':'Anestesia',
+      'fx.adrenaline':'Adrenalina', 'fx.recover':'Recuperación', 'fx.campaign':'Vacunación', 'fx.power':'Poder',
       'sound.aria': 'Sonido y vibración', 'sound.on': 'Sonido y vibración: sí', 'sound.off': 'Sonido y vibración: no',
 
       /* registro de la partida */
@@ -617,6 +622,11 @@
       'win.tipCloseCure': 'So close! Curing the infected organ would have completed your body.',
       'win.tipCure': 'Infected organs do not count toward victory. Try curing them with antibodies.',
       'win.tipBuild': 'If you have no useful cards, discard to look for new organs.',
+      'sound.music':'Background music', 'sound.musicDesc':'Instrumental loop during matches; off by default.', 'sound.musicOn':'Background music: on', 'sound.musicOff':'Background music: off',
+      'sound.haptics':'Vibration', 'sound.hapticsDesc':'Haptic feedback on supported devices. Master mute turns it off too.',
+      'fx.place':'Organ', 'fx.infect':'Infection', 'fx.cure':'Healing', 'fx.vaccinate':'Vaccine', 'fx.immune':'Immunity', 'fx.barrier':'Barrier',
+      'fx.weaken':'Protection lost', 'fx.destroy':'Organ lost', 'fx.revive':'Regeneration', 'fx.epidemic':'Epidemic', 'fx.anesthesia':'Anesthesia',
+      'fx.adrenaline':'Adrenaline', 'fx.recover':'Recovery', 'fx.campaign':'Vaccination', 'fx.power':'Power',
       'sound.aria': 'Sound and vibration', 'sound.on': 'Sound and vibration: on', 'sound.off': 'Sound and vibration: off',
 
       'log.deckRecycled': 'The deck is reshuffled from the discard pile.',
