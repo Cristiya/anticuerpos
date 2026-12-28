@@ -36,7 +36,7 @@ ctx.state=null;ctx.resumeLocalGame();assert.equal(ctx.state.powerRules,2);assert
 create();ctx.state.recoveryRules=1;ctx.state.recoveryUsed=['bot0'];ctx.state.doctorRules=1;assert.ok(ctx.persistLocalGame());
 const recovered=raw();
 invalid(b=>b.match.recoveryRules=2);
-invalid(b=>b.match.doctorRules=2);
+invalid(b=>b.match.doctorRules=3);
 invalid(b=>b.match.recoveryUsed=['human','human']);
 invalid(b=>b.match.recoveryUsed=['missing']);
 invalid(b=>delete b.match.recoveryUsed);

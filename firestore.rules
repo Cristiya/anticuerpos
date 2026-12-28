@@ -42,6 +42,10 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // Emparejamiento público: solo la Cloud Function autenticada puede leer/escribir la cola.
+    match /matchmakingTickets/{uid} { allow read, write: if false; }
+    match /matchmakingQueue/{pool} { allow read, write: if false; }
+
     match /rooms/{roomId} {
 
       function signedIn() { return request.auth != null; }

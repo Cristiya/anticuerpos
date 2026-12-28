@@ -14,3 +14,14 @@ exports.substituteAbsent=onCall({region:'europe-west1',timeoutSeconds:30,maxInst
     throw new HttpsError('internal','Substitution failed');
   }
 });
+
+const {matchmake}=require('./matchmaking.cjs');
+exports.findPublicDuel=onCall({region:'europe-west1',timeoutSeconds:15,maxInstances:5},async request=>{
+  if(!request.auth)throw new HttpsError('unauthenticated','Authentication required');
+  try{
+    return await matchmake(getFirestore(),request.auth.uid,request.data,Date.now,ms=>Timestamp.fromMillis(ms));
+  }catch(err){
+    console.error('findPublicDuel failed',err.code||err.name);
+    throw new HttpsError('internal','Matchmaking failed');
+  }
+});

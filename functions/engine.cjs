@@ -550,7 +550,7 @@ function shuffle(arr, rng){
     acts.forEach(function(a){
       var base=tacticalScore(bot,a);
       if(base<=0) return;
-      var score=base+preference(bot,a)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+gameRandom()*(easy?3:botParam(bot,'noise')*.18);
+      var score=base+preference(bot,a)+((typeof paceScore==='function')?paceScore(bot,a):0)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+gameRandom()*(easy?3:botParam(bot,'noise')*.18);
       if(score>value){best=a;value=score;}
     });
     return best||randomDiscard(bot,2);

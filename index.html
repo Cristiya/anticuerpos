@@ -39,6 +39,7 @@
 
     <button id="btnProgress" class="xp-row"></button>
     <div class="setup-controls">
+    <button class="btn-primary quick-play" id="btnQuick"><span data-i18n="quick.play">Partida rápida</span><small data-i18n="quick.desc">Duelo · Normal · sin configurar</small></button>
     <div class="mode-group">
       <div class="field-label" id="modeSelectLabel" data-i18n="mode.label">Modo de juego</div>
       <div class="segmented" id="modeSelect" role="group" aria-labelledby="modeSelectLabel">
@@ -76,6 +77,7 @@
     </div>
 
     <div id="onlineOptions" hidden>
+      <button class="btn-primary public-duel" id="btnPublicDuel" hidden><span data-i18n="public.play">Buscar rival</span><small data-i18n="public.desc">Duelo público · alias automático</small></button>
       <label class="field-label" for="nameInput" data-i18n="name.label">Tu nombre</label>
       <input class="text-input" id="nameInput" maxlength="16" placeholder="Ej. Marta" data-i18n-ph="name.ph" autocomplete="off">
       <div class="online-actions">

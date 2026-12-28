@@ -11,3 +11,6 @@ window.FIREBASE_CONFIG = {
 
 // Activar solamente después de validar/desplegar reglas y función en el proyecto elegido.
 // window.ANTICUERPOS_PRESENCE_URL = 'https://europe-west1-PROYECTO.cloudfunctions.net/substituteAbsent';
+
+// Activar tras desplegar findPublicDuel junto a substituteAbsent y validar la cola privada.
+// window.ANTICUERPOS_MATCHMAKING_URL = 'https://europe-west1-PROYECTO.cloudfunctions.net/findPublicDuel';

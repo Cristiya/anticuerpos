@@ -39,6 +39,13 @@ const roomPath='rooms/ABCD', handPath=roomPath+'/hands/host';
   await assertFails(setDoc(doc(host,'ranking/host'),{name:'Player',tower:100,streak:1,updatedAt:serverTimestamp()}));
   await assertSucceeds(setDoc(doc(host,'ranking/host'),{name:'Player',tower:1,streak:1,updatedAt:serverTimestamp()}));
   await assertFails(setDoc(doc(host,'verifiedRanking/host'),{tower:99}));
+  // Public queues and private tickets must be inaccessible directly, even to owner.
+  for(const path of ['matchmakingTickets/host','matchmakingQueue/duel-v1']){
+    await env.withSecurityRulesDisabled(async context=>setDoc(doc(context.firestore(),path),{status:'waiting'}));
+    await assertFails(getDoc(doc(host,path)));
+    await assertFails(setDoc(doc(host,path),{status:'matched'}));
+    await assertFails(getDoc(doc(outsider,path)));
+  }
   const v2Path='rooms/P-ABCD', v2Game={...initial,onlineProtocol:2,powerRules:1};
   await env.withSecurityRulesDisabled(async context=>{
    const db=context.firestore();

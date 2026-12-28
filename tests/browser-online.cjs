@@ -16,24 +16,25 @@ let adapterServer=null;
 if(adapter){
   // Test-only, localhost, emulator auth + exact exported callable handler. No production endpoint.
   const {getAuth}=fromFunctions('firebase-admin/auth');
-  const callable=require('../functions/index.cjs').substituteAbsent;
+  const callables=require('../functions/index.cjs');
   adapterServer=http.createServer(async(req,res)=>{
     res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:4173');
     res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type');
     res.setHeader('Access-Control-Allow-Methods','POST,OPTIONS');
     if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
-    if(req.method!=='POST'||req.url!=='/'+PROJECT+'/europe-west1/substituteAbsent'){res.writeHead(404);return res.end();}
+    const method=req.url.split('/').pop();
+    if(req.method!=='POST'||!['substituteAbsent','findPublicDuel'].includes(method)||req.url!=='/'+PROJECT+'/europe-west1/'+method){res.writeHead(404);return res.end();}
     try{
       const token=await getAuth(app).verifyIdToken((req.headers.authorization||'').replace(/^Bearer /,''));
       let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>10000)throw Error('body too large')}
-      const result=await callable.run({auth:{uid:token.uid,token},data:JSON.parse(raw).data});
+      const result=await callables[method].run({auth:{uid:token.uid,token},data:JSON.parse(raw).data});
       res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({result}));
     }catch(err){console.error('Adapter:',err.code||err.message);res.writeHead(403);res.end('{}')}
   });
 }
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function poll(fn,desc,ms=25000){const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v)return v;await delay(400)}throw Error('Timeout: '+desc)}
-const config=`window.FIREBASE_CONFIG={apiKey:'demo-key',authDomain:'${PROJECT}.firebaseapp.com',projectId:'${PROJECT}',appId:'demo-app'};window.ANTICUERPOS_EMULATORS=true;window.ANTICUERPOS_PRESENCE_URL='http://127.0.0.1:5001/${PROJECT}/europe-west1/substituteAbsent';`;
+const config=`window.FIREBASE_CONFIG={apiKey:'demo-key',authDomain:'${PROJECT}.firebaseapp.com',projectId:'${PROJECT}',appId:'demo-app'};window.ANTICUERPOS_EMULATORS=true;window.ANTICUERPOS_PRESENCE_URL='http://127.0.0.1:5001/${PROJECT}/europe-west1/substituteAbsent';window.ANTICUERPOS_MATCHMAKING_URL='http://127.0.0.1:5001/${PROJECT}/europe-west1/findPublicDuel';`;
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://127.0.0.1').pathname;
  if(pathname==='/firebase-config.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(config)}
@@ -85,6 +86,29 @@ const server=http.createServer((req,res)=>{
   await guest.locator('#btnDiscard').waitFor({state:'visible',timeout:30000});
   await guest.locator('#btnDiscard').click();await guest.locator('#hand [data-card-id]').first().click();await guest.locator('#btnDiscard').click();
   await poll(async()=>{const g=(await room.get()).data().gameState;return g.log.some(l=>l.k==='discard'&&l.p.ai===guestId)&&g.revision>d.gameState.revision+1},'rejoined human move');
+  // Independent authenticated contexts find one another through the actual callable.
+  const publics=await Promise.all([browser.newContext({viewport:{width:360,height:640},serviceWorkers:'block'}),browser.newContext({viewport:{width:360,height:640},serviceWorkers:'block'})]);
+  for(const ctx of publics)await ctx.route('**/*',route=>{const u=new URL(route.request().url());return ['localhost','127.0.0.1'].includes(u.hostname)?route.continue():route.abort()});
+  const [a,b]=await Promise.all(publics.map(open));
+  for(const page of [a,b])await page.locator('#modeSelect button[data-mode="online"]').click();
+  await a.locator('#btnPublicDuel').click();
+  await poll(async()=> (await db.collection('matchmakingQueue').doc('duel-v1').get()).exists,'public queue');
+  await a.locator('#cancelPublicDuel').click();await a.locator('#publicSearchOverlay').waitFor({state:'detached'});
+  assert.equal((await db.collection('matchmakingQueue').doc('duel-v1').get()).exists,false);
+  await a.locator('#btnPublicDuel').click();await b.locator('#btnPublicDuel').click();
+  await Promise.all([a,b].map(page=>page.locator('#screenLobby').waitFor({state:'visible',timeout:30000})));
+  const publicCode=await a.locator('#roomCodeDisplay').innerText();
+  assert.equal(await b.locator('#roomCodeDisplay').innerText(),publicCode);
+  const publicRoom=db.collection('rooms').doc(publicCode),publicData=(await publicRoom.get()).data();
+  assert.deepEqual(publicData.seats.map(s=>s.name),['Dr. A','Dr. B']);
+  const queueDenied=await a.evaluate(async()=>{try{await firebase.firestore().collection('matchmakingTickets').doc(firebase.auth().currentUser.uid).get({source:'server'});return false}catch(e){return e.code==='permission-denied'}});
+  assert.equal(queueDenied,true);
+  const aUid=await a.evaluate(()=>firebase.auth().currentUser.uid);
+  const publicHost=publicData.hostId===aUid?a:b;
+  await publicHost.locator('#btnStartOnline').click();
+  await Promise.all([a,b].map(page=>page.locator('#screenGame').waitFor({state:'visible',timeout:30000})));
+  assert.equal((await publicRoom.get()).data().gameState.powerRules,2);
+  console.log('Emparejamiento público: 2 clientes reales de navegador, cancelación, sala y reglas privadas OK');
   assert.deepEqual(errors,[],'no uncaught browser errors');
   console.log('Navegador: 2 clientes, presencia, mano privada, CPU y recuperación de control OK');
  }finally{if(browser)await browser.close();await deleteApp(app);if(adapterServer){await deleteApp(getApp());}if(adapterServer)await new Promise(r=>adapterServer.close(r));await new Promise(r=>server.close(r))}

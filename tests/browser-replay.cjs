@@ -200,7 +200,7 @@ const server=http.createServer((req,res)=>{
       assert.ok(restored.match.recoveryUsed.includes('human'));
       assert.ok(restored.match.players[0].hand.some(c=>c.id===ids.wanted));
       assert.equal(await page.locator('#btnRecovery').isHidden(),true);
-      assert.equal(restored.match.doctorRules,1);
+      assert.equal(restored.match.doctorRules,2);
       const doctorName=await page.evaluate(()=>window.__replayTest.publicDoctorHistory());
       const profilePre=await page.evaluate(()=>window.__replayTest.snapshot());
       await page.locator('[data-rival="1"]').click();

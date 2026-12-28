@@ -6,6 +6,16 @@
 
   var DICT = {
     es: {
+      'win.comeback': '¡Victoria de remontada!',
+      'public.play': 'Buscar rival', 'public.desc': 'Duelo público · alias automático',
+      'public.searching': 'Buscando rival', 'public.wait': 'Buscamos a otro jugador real durante un máximo de 90 segundos.',
+      'public.cancel': 'Cancelar búsqueda', 'public.cancelled': 'Búsqueda cancelada.',
+      'public.timeout': 'No encontramos rival. Prueba otra vez o juega contra la CPU.',
+      'public.error': 'No se pudo buscar rival. Inténtalo más tarde.',
+      'public.cancelPending': 'No se pudo confirmar la cancelación. La solicitud pendiente caducará.',
+      'public.found': 'Rival encontrado.', 'public.busy': 'Ya tienes una búsqueda o partida activa en otra sesión.',
+
+      'quick.play': 'Partida rápida', 'quick.desc': 'Duelo · Normal · sin configurar',
       'you': 'Tú', 'player': 'Jugador',
       'meta.desc': 'Arma un cuerpo sano con 4 órganos antes que tus rivales. Juega en tu móvil, contra bots o con amigos online.',
 
@@ -363,6 +373,16 @@
     },
 
     en: {
+      'win.comeback': 'Comeback victory!',
+      'public.play': 'Find opponent', 'public.desc': 'Public duel · automatic alias',
+      'public.searching': 'Finding opponent', 'public.wait': 'Looking for another real player for up to 90 seconds.',
+      'public.cancel': 'Cancel search', 'public.cancelled': 'Search cancelled.',
+      'public.timeout': 'No opponent found. Try again or play against the CPU.',
+      'public.error': 'Could not find an opponent. Try again later.',
+      'public.cancelPending': 'Cancellation could not be confirmed. The pending request will expire.',
+      'public.found': 'Opponent found.', 'public.busy': 'You already have an active search or match in another session.',
+
+      'quick.play': 'Quick match', 'quick.desc': 'Duel · Normal · no setup',
       'you': 'You', 'player': 'Player',
       'meta.desc': 'Build a healthy body with 4 organs before your rivals. Play on your phone, against bots or online with friends.',
 

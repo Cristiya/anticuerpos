@@ -596,7 +596,7 @@
      Se añade una preferencia situacional únicamente entre jugadas razonables.
      El historial consultado es público; nunca se lee la mano de otro jugador. */
   function doctorPersonalityEnabled(){
-    return GAME_MODE==='local'&&!TUTORIAL&&state&&!state.adv&&state.doctorRules===1;
+    return GAME_MODE==='local'&&!TUTORIAL&&state&&!state.adv&&[1,2].includes(state.doctorRules);
   }
   function recentAttack(bot,target,color){
     return state.log.slice(0,12).some(function(m){
@@ -681,6 +681,20 @@
     return {type:'discard',cardIds:ranked.slice(0,base.cardIds.length).map(function(c){return c.id;})};
   }
 
+  // El impulso favorece construir y curar, no da cartas ni cambia las reglas.
+  function paceEnabled(){return doctorPersonalityEnabled()&&state.doctorRules===2;}
+  function paceScore(bot,act){
+    if(!paceEnabled()||levelOf(bot)!=='normal'||state.players.length===3)return 0;
+    var c=act.card,t=act.target,own=readyCount(bot),rivals=opponentsOf(bot);
+    var lead=rivals.reduce(function(n,p){return Math.max(n,readyCount(p));},0);
+    var late=state.turnCount>=state.players.length*8;
+    if(doctorProgress(bot,act))return 2.4+(own<lead?1.4:0)+(late?4.0:0);
+    if(c.type==='virus'){
+      var target=rivals.find(function(p){return p.id===t.playerId;});
+      if(target&&readyCount(target)<3)return -4.0-(readyCount(target)<lead?3.0:0);
+    }
+    return 0;
+  }
   function doctorProgress(bot,act){
     var c=act.card,slot=act.target.slot||act.target.color;
     return c.type==='organ'||c.kind==='regen'||(c.type==='medicine'&&bot.board[slot]&&bot.board[slot].status==='infected');
@@ -709,7 +723,7 @@
     var old=riskCtx,boardBase=0;
     try{
       if(hard){riskCtx=riskMap(bot);boardBase=evalFor(bot);}
-      function quality(a){return hard?balancedActionScore(bot,a,boardBase):tacticalScore(bot,a)+.35*preference(bot,a);}
+      function quality(a){return hard?balancedActionScore(bot,a,boardBase):tacticalScore(bot,a)+.35*preference(bot,a)+paceScore(bot,a);}
       var floor=quality(base),weight=hard?1:easy?.45:1.15,margin=hard?1.4:easy?1.2:1.9;
       if(!Number.isFinite(floor)||floor<-1000)return base;
       var best=base,bestScore=floor+weight*baseStyle;
@@ -736,7 +750,7 @@
     });
     if(roster.length!==match.players.length-1) return null;
     var opening=match.openingTurn;
-    return {roster:roster,difficulty:match.difficulty,
+    return {roster:roster,difficulty:match.difficulty,quick:match.quick===true,
       openingTurn:Number.isInteger(opening)&&opening>=0&&opening<match.players.length?(opening+1)%match.players.length:null};
   }
   function startGameLocal(numBots, replay){
@@ -760,7 +774,8 @@
       cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
     }
     var opening=replay&&replay.openingTurn!==null?replay.openingTurn:Math.floor(Math.random()*players.length);
-    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, recoveryRules:1, recoveryUsed:[], doctorRules:1, players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
+    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, recoveryRules:1, recoveryUsed:[], doctorRules:2, players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
+    if(replay&&replay.quick)state.quick=true;
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
     showScreen('game');
@@ -794,7 +809,7 @@
       if(state!==session||state.over||state.turnCount!==turn) return;
       botTimer=null;
       if(!document.hidden) runBotTurn(p);
-    },reduceMotion&&!TUTORIAL&&!state.adv?500:850);
+    },state.quick?400:reduceMotion&&!TUTORIAL&&!state.adv?500:850);
   }
   function advanceTurn(){
     if(state.adv) advTurnHooks();
@@ -1057,7 +1072,7 @@
     acts.forEach(function(a){
       var base=tacticalScore(bot,a);
       if(base<=0) return;
-      var score=base+preference(bot,a)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+gameRandom()*(easy?3:botParam(bot,'noise')*.18);
+      var score=base+preference(bot,a)+((typeof paceScore==='function')?paceScore(bot,a):0)+(late && (a.card.type==='organ'||a.card.type==='medicine')?1.8:0)+gameRandom()*(easy?3:botParam(bot,'noise')*.18);
       if(score>value){best=a;value=score;}
     });
     return best||randomDiscard(bot,2);
@@ -1127,17 +1142,18 @@
   function raceMoment(previous, current, ownAction){
     var behind=!!(previous&&previous.behind);
     var event=null;
+    var comeback=!!(previous&&previous.comeback);
     if(previous&&ownAction&&!current.finished){
       var stopped=current.rivals.filter(function(p){
         return p.healthy<COLORS.length-1&&previous.snapshot.rivals.some(function(old){return old.id===p.id&&old.healthy===COLORS.length-1;});
       });
-      if(behind&&previous.snapshot.gap>0&&current.gap<=0)event={key:'moment.comeback'};
+      if(behind&&previous.snapshot.gap>0&&current.gap<=0){event={key:'moment.comeback'};comeback=true;}
       else if(stopped.length===1)event={key:'moment.stopped',params:{n:stopped[0].name}};
       else if(stopped.length>1)event={key:'moment.stoppedMany',params:{n:stopped.length}};
     }
     if(current.gap>=2)behind=true;
     else if(current.gap<=0)behind=false;
-    return {snapshot:current,behind:behind,event:event};
+    return {snapshot:current,behind:behind,event:event,comeback:comeback};
   }
   function updateRaceMoments(){
     if(!raceEnabled()||state.over){raceMemory=null;return;}
@@ -1274,6 +1290,9 @@
     {bg:'#2A1B3D', skin:'#9DB88A', cap:'#7B1FA2', extra:'<path d=\"M8.5 7.5L6 2.5l5 3zM23.5 7.5L26 2.5l-5 3z\" fill=\"#E0B84A\"/>'},
     {bg:'#3B0A0A', skin:'#C9A28F', cap:'#B71C1C', extra:'<path d=\"M9.5 6.5l2-3.5 2.2 2.6 2.3-3.6 2.3 3.6 2.2-2.6 2 3.5z\" fill=\"#E0B84A\"/>'}
   ];
+  // Distinct silhouettes on the existing original characters; same face and mood in every screen.
+  var doctorMarks=['⚡','✚','»','✦'];
+  function doctorMark(id){return '<span class="doctor-mark ai-'+id+'" aria-hidden="true">'+doctorMarks[id]+'</span>';}
   function avatarHTML(i, mood, boss){
     var a = boss!==undefined ? BOSS_AVATARS[boss] : AVATARS[((i%4)+4)%4];
     var eyes = '<circle cx="13.600" cy="15" r=".95" fill="#16262A"/><circle cx="18.400" cy="15" r=".95" fill="#16262A"/>';
@@ -2770,7 +2789,7 @@
         var targetable = targets.some(function(t){ return t.playerId===p.id && t.slot===c; });
         return slotHTML(p, c, {targetable:targetable,decisive:targetable&&selected?raceTargetKind(state,me(),selected,{playerId:p.id,slot:c}):''});
       }).join('');
-      var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'"'+(state.doctorRules===1&&GAME_MODE==='local'&&!state.adv?' aria-haspopup="dialog"':'')+' aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+T('ai.style.'+profileId(p))+' ›</button>' : '';
+      var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'"'+([1,2].includes(state.doctorRules)&&GAME_MODE==='local'&&!state.adv?' aria-haspopup="dialog"':'')+' aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+doctorMark(profileId(p))+T('ai.style.'+profileId(p))+' ›</button>' : '';
       var progress='';
       if(raceEnabled()){
         var n=readyCount(p),close=!state.over&&n===COLORS.length-1;
@@ -2779,7 +2798,7 @@
       }
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
-      return '<div class="oppcard'+active+'"'+(active?' aria-current="true"':'')+'>'+
+      return '<div class="oppcard'+active+(p.isBot&&!TUTORIAL?' doctor-rival ai-'+profileId(p):'')+'"'+(active?' aria-current="true"':'')+'>'+
         '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+powerDescription(powerOf(p))+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+(GAME_MODE==='online'&&state.onlineProtocol===2&&!p.isBot?presenceBadge(p.id):'')+personality+'</div></div><div class="oppmetrics">'+progress+'<div class="opphand mono">'+backs+' '+handCount+'</div></div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
@@ -3227,6 +3246,7 @@
   }
 
   function showWin(winner){
+    var comebackVictory=typeof raceMemory!=='undefined'&&raceMemory&&raceMemory.match===state&&winner.id===MY_ID&&(raceMemory.comeback||raceMemory.behind);
     state.over = true;
     clearPlayFx();Music.pause();
     var endedMatch=state, replay=localRematchOptions(state,GAME_MODE,TUTORIAL);
@@ -3258,7 +3278,7 @@
     root.innerHTML = '<div class="overlay"><div class="confetti-rain" aria-hidden="true">'+rain+'</div><div class="modal win-modal'+(iWon?' won':'')+(tournamentVictory?' tournament-win':'')+'">'+
       '<div class="win-body" aria-hidden="true">'+body+'</div>'+
       '<h2>'+(iWon ? T('win.me') : escapeHtml(T('win.other',{n:winner.name}))) +'</h2>'+
-      '<p>'+msg+'</p>'+(replay?localRecapHTML(me()):'')+rewardSummary(previousXP,previousCollection)+achHTML+
+      '<p>'+msg+'</p>'+(comebackVictory?'<p class="comeback-win">'+T('win.comeback')+'</p>':'')+(replay?localRecapHTML(me()):'')+rewardSummary(previousXP,previousCollection)+achHTML+
       (advBlock ? advBlock.html :
       GAME_MODE==='online'
         ? (isOnlineHost ? '<button id="rematch">'+T('win.rematch')+'</button>' : '<p class="rematch-wait">'+T('win.waitRematch')+'</p>')+
@@ -3319,7 +3339,8 @@
     if(b.mode==='local' && m.adv)fail();
     if(m.openingTurn!==undefined&&(b.mode!=='local'||!integer(m.openingTurn,0,m.players.length-1)))fail();
     if(m.powerRules!==undefined && (m.powerRules!==POWER_RULES_V2 || b.mode!=='local'))fail();
-    if(m.doctorRules!==undefined&&(b.mode!=='local'||m.doctorRules!==1))fail();
+    if(m.doctorRules!==undefined&&(b.mode!=='local'||![1,2].includes(m.doctorRules)))fail();
+    if(m.quick!==undefined&&(b.mode!=='local'||m.quick!==true||m.players.length!==2||m.difficulty!=='normal'))fail();
     if(m.recoveryRules!==undefined||m.recoveryUsed!==undefined){
       if(b.mode!=='local'||m.recoveryRules!==1||!Array.isArray(m.recoveryUsed)||
         m.recoveryUsed.length>m.players.length||new Set(m.recoveryUsed).size!==m.recoveryUsed.length||
@@ -3489,7 +3510,7 @@
     root.innerHTML='<div class="overlay" id="doctorOverlay"><div class="modal doctor-list" role="dialog" aria-modal="true" aria-labelledby="doctorHeading"><h3 id="doctorHeading">'+T('ai.first')+'</h3><p>'+T('ai.intro')+'</p>'+
       [-1,0,1,2,3].map(function(id){
         var title=id<0?T('ai.random'):botNames()[id], hint=id<0?T('ai.shuffle'):T('ai.desc.'+id);
-        return '<button class="doctor-option" data-doctor="'+id+'" aria-pressed="'+(firstDoctor===id)+'">'+(id<0?'<span class="ai-dice">⚄</span>':avatarHTML(id+1,'happy'))+'<span><b>'+escapeHtml(title)+'</b>'+(id<0?'':' · '+T('ai.style.'+id))+'<small>'+hint+'</small></span></button>';
+        return '<button class="doctor-option ai-'+id+'" data-doctor="'+id+'" aria-pressed="'+(firstDoctor===id)+'">'+(id<0?'<span class="ai-dice">⚄</span>':avatarHTML(id+1,'happy')+doctorMark(id))+'<span><b>'+escapeHtml(title)+'</b>'+(id<0?'':' · '+T('ai.style.'+id))+'<small>'+hint+'</small></span></button>';
       }).join('')+'<button id="closeDoctors">'+T('help.close')+'</button></div></div>';
     var overlay=document.getElementById('doctorOverlay');
     function close(){root.innerHTML='';document.getElementById('pickDoctor').focus();}
@@ -3518,7 +3539,7 @@
     var banner=document.getElementById('turnBanner');
     if(banner){clearTimeout(banner._h);banner.hidden=true;if(banner.getAnimations)banner.getAnimations().forEach(function(a){a.cancel();});}
     root.innerHTML='<div class="overlay" id="doctorProfileOverlay"><div class="modal doctor-profile"><div class="doctor-profile-head ai-'+id+'">'+
-      avatarHTML(p.avatar!==undefined?p.avatar:id+1,moodOf(p))+'<div><h3>'+escapeHtml(p.name)+'</h3><span>'+T('ai.style.'+id)+'</span></div></div>'+
+      avatarHTML(p.avatar!==undefined?p.avatar:id+1,moodOf(p))+doctorMark(id)+'<div><h3>'+escapeHtml(p.name)+'</h3><span>'+T('ai.style.'+id)+'</span></div></div>'+
       '<p class="doctor-quote">'+T('ai.'+mood+'.'+id)+'</p>'+
       '<p class="doctor-description">'+T('ai.behavior.'+id)+'</p>'+
       '<section class="doctor-counter"><h4>'+T('ai.counterTitle')+'</h4><p>'+T('ai.counter.'+id)+'</p></section>'+
@@ -3541,6 +3562,10 @@
     var b = e.target.closest('button'); if(!b) return;
     chosenOpponents = Number(b.dataset.n);
     Array.from(document.querySelectorAll('#oppSelect button')).forEach(function(x){ x.classList.toggle('active', x===b); x.setAttribute('aria-pressed',String(x===b)); });
+  });
+  document.getElementById('btnQuick').addEventListener('click',function(){
+    Sfx.play('tap');
+    startGameLocal(1,{roster:shuffle([0,1,2,3]).slice(0,1),difficulty:'normal',openingTurn:null,quick:true});
   });
   document.getElementById('btnStartLocal').addEventListener('click', function(){
     startGameLocal(chosenOpponents);
@@ -3833,6 +3858,90 @@
     authPromise.catch(function(){ authPromise = null; });
     return authPromise;
   }
+  function matchmakingEndpoint(){
+    var url=window.ANTICUERPOS_MATCHMAKING_URL;
+    return presenceEndpoint()&&typeof url==='string'&&(/^https:\/\//.test(url)||
+      (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/^http:\/\/(localhost|127\.0\.0\.1):5001\//.test(url)))?url:null;
+  }
+  var publicSearch=null;
+  var publicButton=document.getElementById('btnPublicDuel');
+  publicButton.hidden=!matchmakingEndpoint();
+  publicButton.addEventListener('click',startPublicDuel);
+  function publicCall(search,action){
+    var user=firebase.auth().currentUser;
+    if(!user)return Promise.reject(Error('AUTH'));
+    var abort=new AbortController(),timer=setTimeout(function(){abort.abort();},12000);
+    return user.getIdToken().then(function(token){
+      return fetch(search.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body:JSON.stringify({data:{action:action,session:search.session}}),signal:abort.signal});
+    }).then(function(resp){if(!resp.ok)throw Error('MATCH');return resp.json();}).then(function(json){
+      if(!json||!json.result||typeof json.result.status!=='string')throw Error('MATCH');
+      return json.result;
+    }).finally(function(){clearTimeout(timer);});
+  }
+  function finishPublicSearch(search,message,result){
+    if(publicSearch!==search)return;
+    clearTimeout(search.timer);clearTimeout(search.authTimer);publicSearch=null;onlineJoining=false;
+    document.getElementById('overlayRoot').innerHTML='';
+    if(result&&result.status==='matched'&&isBalancedOnlineRoom(result.room)){
+      MY_ID=search.uid;
+      onlineRoomCode=result.room;onlineRoomRef=fbDb.collection('rooms').doc(result.room);
+      isOnlineHost=false;
+      try{localStorage.setItem('anticuerpos_room',result.room);}catch(e){}
+      onlineHint('');enterLobby();return;
+    }
+    onlineHint(T(message),message==='public.error');
+    publicButton.focus({preventScroll:true});
+  }
+  function cancelPublicSearch(search,message){
+    if(publicSearch!==search)return;
+    search.cancelled=true;search.message=message;clearTimeout(search.timer);
+    var cancel=document.getElementById('cancelPublicDuel');if(cancel)cancel.disabled=true;
+    if(!search.uid){finishPublicSearch(search,message);return;}
+    if(search.busy)return; // A serialized cancel avoids racing a search started by this client.
+    search.busy=true;
+    publicCall(search,'cancel').then(function(result){
+      finishPublicSearch(search,message,result);
+    }).catch(function(){finishPublicSearch(search,'public.cancelPending');});
+  }
+  function pollPublicSearch(search){
+    if(publicSearch!==search)return;
+    if(search.cancelled){cancelPublicSearch(search,search.message);return;}
+    if(Date.now()>=search.deadline||document.hidden){cancelPublicSearch(search,'public.timeout');return;}
+    search.busy=true;
+    publicCall(search,'search').then(function(result){
+      search.busy=false;
+      if(publicSearch!==search)return;
+      if(search.cancelled){cancelPublicSearch(search,search.message);return;}
+      if(result.status==='matched'&&isBalancedOnlineRoom(result.room)){finishPublicSearch(search,'public.found',result);return;}
+      if(result.status==='busy'){finishPublicSearch(search,'public.busy');return;}
+      if(result.status!=='waiting'&&result.status!=='retry'){cancelPublicSearch(search,'public.error');return;}
+      search.failures=0;
+      search.timer=setTimeout(function(){pollPublicSearch(search);},5000);
+    }).catch(function(){
+      search.busy=false;if(publicSearch!==search)return;
+      if(search.cancelled){cancelPublicSearch(search,search.message);return;}
+      if(++search.failures>=2){cancelPublicSearch(search,'public.error');return;}
+      search.timer=setTimeout(function(){pollPublicSearch(search);},5000);
+    });
+  }
+  function startPublicDuel(){
+    if(onlineJoining||onlineRoomRef)return;
+    var url=matchmakingEndpoint(),db=ensureFirebase();
+    if(!url||!db||!window.crypto||!window.crypto.getRandomValues){onlineHint(T('online.notConfigured'),true);return;}
+    var bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);
+    var search={uid:null,url:url,session:Array.from(bytes,function(n){return n.toString(16).padStart(2,'0');}).join(''),
+      deadline:Date.now()+90000,busy:true,failures:0,timer:null,cancelled:false};
+    publicSearch=search;onlineJoining=true;
+    document.getElementById('overlayRoot').innerHTML='<div class="overlay" id="publicSearchOverlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="publicSearchTitle"><h3 id="publicSearchTitle">'+T('public.searching')+'</h3><p role="status">'+T('public.wait')+'</p><button id="cancelPublicDuel">'+T('public.cancel')+'</button></div></div>';
+    var cancel=document.getElementById('cancelPublicDuel');
+    cancel.onclick=function(){cancelPublicSearch(search,'public.cancelled');};
+    document.getElementById('publicSearchOverlay').onkeydown=function(e){if(e.key==='Escape')cancelPublicSearch(search,'public.cancelled');if(e.key==='Tab'){e.preventDefault();cancel.focus();}};
+    cancel.focus();
+    search.authTimer=setTimeout(function(){finishPublicSearch(search,'public.error');},12000);
+    ensureAuth().then(function(uid){if(publicSearch!==search)return;clearTimeout(search.authTimer);search.busy=false;search.uid=uid;pollPublicSearch(search);}).catch(function(){finishPublicSearch(search,search.cancelled?search.message:'public.error');});
+  }
+
   function generateRoomCode(){
     var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     var s=presenceEndpoint()?'B-':'';
