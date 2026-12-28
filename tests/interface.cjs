@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('app.js','utf8'),css=fs.readFileSync('interface.css','utf8'),sw=fs.readFileSync('sw.js','utf8'),lang=fs.readFileSync('i18n.js','utf8');
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(ids.length,new Set(ids).size,'Duplicated element ID');
-for(const id of ['screenSetup','screenLobby','screenGame','modeSelect','localOptions','onlineOptions','oppSelect','diffSelect','lobbyDiff','pickDoctor','resumePanel','btnResume','btnDiscardSave','btnStartLocal','btnAdventure','btnDaily','btnTutorial','btnStats','btnA11y','myBoard','bodyProgress','turnIndicator'])assert.ok(ids.includes(id),id);
+for(const id of ['screenSetup','screenLobby','screenGame','modeSelect','localOptions','onlineOptions','oppSelect','diffSelect','lobbyDiff','pickDoctor','resumePanel','btnResume','btnDiscardSave','btnStartLocal','btnAdventure','btnDaily','btnTutorial','btnStats','btnA11y','myBoard','bodyProgress','turnIndicator','btnRecovery'])assert.ok(ids.includes(id),id);
 assert.ok(html.indexOf('styles.css')<html.indexOf('interface.css'));
 assert.ok(sw.includes("'./interface.css'"));
 const androidBuild=fs.readFileSync('android-app/build.ps1','utf8');

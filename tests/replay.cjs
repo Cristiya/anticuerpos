@@ -52,7 +52,7 @@ for(let count=1;count<=4;count++){
   const next=ctx.state;assert.notEqual(next.gameId,oldGameId);assert.equal(next.difficulty,old.difficulty);
   assert.deepEqual(json(next.players.slice(1).map(p=>p.persona)),json(roster));
   assert.equal(next.openingTurn,(opening+1)%(count+1));assert.equal(next.turn,next.openingTurn);
-  assert.equal(next.turnCount,0);assert.equal(next.over,false);assert.equal(next.winnerId,null);assert.ok(next.discard.length<=(next.difficulty==='hard'?count+1:0));
+  assert.equal(next.turnCount,0);assert.equal(next.over,false);assert.equal(next.recoveryRules,1);assert.equal(next.recoveryUsed.length,0);assert.equal(next.winnerId,null);assert.ok(next.discard.length<=(next.difficulty==='hard'?count+1:0));
   assert.ok(next.players.every(p=>p.hand.length===3&&Object.values(p.board).every(o=>o===null)));
   assert.equal(root.innerHTML,'');assert.equal(screen,'game');assert.equal(ctx.fxLayer.innerHTML,'');
   const save=ctx.readLocalSave();assert.equal(save.match.gameId,next.gameId);assert.equal(save.match.openingTurn,next.openingTurn);

@@ -37,7 +37,20 @@ window.__replayTest={
     state.players.slice(1).forEach(drawToHand);
     clearSelection();discardMode=false;discardMarks=[];render();
   },
+  recoveryFixture:()=>{
+    clearTimeout(botTimer);botTimer=null;state.deck=buildDeck();state.discard=[];state.turn=0;state.turnCount=20;
+    state.bonus=false;state.recoveryRules=1;state.recoveryUsed=[];state.log=[{k:'start',p:{}}];raceMemory=null;
+    state.players.forEach(p=>{p.hand=[];COLORS.forEach(c=>p.board[c]=null);});
+    function take(type,color,kind){const i=state.deck.findIndex(c=>c.type===type&&(color===undefined||c.color===color)&&(kind===undefined||c.kind===kind));if(i<0)throw Error('Missing fixture card');return state.deck.splice(i,1)[0];}
+    const human=state.players[0],heart=take('organ','heart');
+    human.board.heart={id:heart.id,color:'heart',wild:false,status:'healthy'};
+    const older=take('organ','brain'),wanted=take('organ','kidney'),treatment=take('treatment',undefined,'adrenalina'),last=take('virus','heart');
+    state.discard.push(older,wanted,treatment,last);
+    const outgoing=take('medicine','kidney');human.hand.push(outgoing);state.players.forEach(drawToHand);
+    clearSelection();discardMode=false;discardMarks=[];render();return {older:older.id,wanted:wanted.id,treatment:treatment.id,last:last.id,outgoing:outgoing.id};
+  },
   freeze:()=>{clearTimeout(botTimer);botTimer=null;},
+  returnHuman:()=>{clearTimeout(botTimer);botTimer=null;state.turn=0;render();},
   botFinish:()=>runBotTurn(currentPlayer())
 };
 `;
@@ -121,7 +134,50 @@ const server=http.createServer((req,res)=>{
       assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/No tienes jugadas válidas/:/No valid plays/);
       const overflowState=await page.locator('#opponents').evaluate(e=>e.scrollWidth>e.clientWidth+1);
       assert.equal(overflowState,false,'horizontal opponent overflow '+width);
+      const ids=await page.evaluate(()=>window.__replayTest.recoveryFixture());
+      const preTrade=await page.evaluate(()=>window.__replayTest.snapshot());
+      await page.locator('#btnRecovery').click();
+      const recovery=page.locator('.recovery-modal');
+      await recovery.waitFor();
+      assert.equal(await page.locator('#turnBanner').isHidden(),true);
+      assert.equal(await recovery.locator('[data-recover-in]').count(),2);
+      assert.equal(await recovery.locator('[data-recover-in="'+ids.older+'"]').count(),0);
+      assert.equal(await recovery.locator('[data-recover-in="'+ids.treatment+'"]').count(),0);
+      assert.equal(await recovery.locator('#recoverConfirm').isDisabled(),true);
+      await recovery.locator('[data-recover-in="'+ids.wanted+'"]').click();
+      assert.equal(await recovery.locator('#recoverConfirm').isDisabled(),true);
+      await recovery.locator('[data-recover-out="'+ids.outgoing+'"]').click();
+      assert.equal(await recovery.locator('#recoverConfirm').isEnabled(),true);
+      assert.equal(await recovery.locator('[aria-pressed=true]').count(),2);
+      if(process.env.STRATEGY_SCREENSHOT)await page.screenshot({path:process.env.STRATEGY_SCREENSHOT+'-'+width+'.png'});
+      await page.keyboard.press('Escape');
+      await recovery.waitFor({state:'detached'});
+      const cancelled=await page.evaluate(()=>window.__replayTest.snapshot());
+      assert.deepEqual(cancelled.match,preTrade.match,'cancelar no cambia la partida');
+      await page.locator('#btnRecovery').click();
+      await recovery.locator('[data-recover-in="'+ids.wanted+'"]').click();
+      await recovery.locator('[data-recover-out="'+ids.outgoing+'"]').click();
+      await recovery.locator('#recoverConfirm').click();
+      await recovery.waitFor({state:'detached'});
+      await page.evaluate(()=>window.__replayTest.freeze());
+      const traded=await page.evaluate(()=>window.__replayTest.snapshot());
+      assert.equal(traded.match.turnCount,preTrade.match.turnCount+1);
+      assert.equal(traded.match.turn,1);
+      assert.deepEqual(traded.match.recoveryUsed,['human']);
+      assert.equal(traded.match.players[0].hand.length,preTrade.match.players[0].hand.length);
+      assert.ok(traded.match.players[0].hand.some(c=>c.id===ids.wanted));
+      assert.ok(!traded.match.players[0].hand.some(c=>c.id===ids.outgoing));
+      assert.equal(traded.match.discard.at(-1).id,ids.outgoing);
+      assert.equal(traded.stats.games,preTrade.stats.games);
+      await page.reload();await page.locator('#btnResume').click();
+      await page.locator('#screenGame').waitFor();
+      await page.evaluate(()=>window.__replayTest.returnHuman());
+      const restored=await page.evaluate(()=>window.__replayTest.snapshot());
+      assert.ok(restored.match.recoveryUsed.includes('human'));
+      assert.ok(restored.match.players[0].hand.some(c=>c.id===ids.wanted));
+      assert.equal(await page.locator('#btnRecovery').isHidden(),true);
       assert.deepEqual(errors,[]);
+      console.log('Recuperación navegador OK: '+width+'×'+height+' '+lang+' (elegir, cancelar, confirmar, guardar, límite)');
       console.log('Tensión navegador OK: '+width+'×'+height+' '+lang+' (4 rivales, jugada decisiva, freno, descarte)');
       console.log('Revancha navegador OK: '+width+'×'+height+' '+lang+' (victoria, derrota, revancha, menú)');
       await context.close();

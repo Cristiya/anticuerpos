@@ -515,6 +515,65 @@
     advanceTurn();
   }
 
+  /* Recuperación táctica: un intercambio público por jugador y partida.
+     Solo las tres últimas cartas físicas del descarte, sin tratamientos.
+     No roba, no crea cartas, no activa poderes y ocupa el turno completo.
+     Reglas locales nuevas; no se incorpora al motor compartido o al online. */
+  function recoveryEnabled(){
+    return GAME_MODE==='local'&&!TUTORIAL&&state&&!state.adv&&state.recoveryRules===1&&Array.isArray(state.recoveryUsed);
+  }
+  function recoverableCards(actor){
+    if(!recoveryEnabled()||state.over||state.bonus||!actor||currentPlayer()!==actor||
+      !actor.hand.length||state.recoveryUsed.indexOf(actor.id)!==-1)return [];
+    return state.discard.slice(-3).reverse().filter(function(c){return ['organ','medicine','virus'].indexOf(c.type)!==-1;});
+  }
+  function applyRecovery(actor,takeId,giveId){
+    if(takeId===giveId||!recoverableCards(actor).some(function(c){return c.id===takeId;}))return false;
+    var handIndex=actor.hand.findIndex(function(c){return c.id===giveId;});
+    var discardIndex=state.discard.findIndex(function(c){return c.id===takeId;});
+    if(handIndex<0||discardIndex<0)return false;
+    var incoming=state.discard.splice(discardIndex,1)[0],outgoing=actor.hand[handIndex];
+    actor.hand[handIndex]=incoming;
+    state.discard.push(outgoing);
+    state.recoveryUsed.push(actor.id);
+    var key=incoming.color==='wild'?'wild.'+incoming.type:incoming.type;
+    var params={a:actor.name,ai:actor.id};
+    if(incoming.color!=='wild')params.c=incoming.color;
+    addLog('recover.'+key,params);
+    return true;
+  }
+  /* Las CPU valoran lo mismo que el jugador puede ver: su mano, el tablero
+     y las cartas públicas. Si ya prefieren una jugada, no la sacrifican. */
+  function recoveryValue(actor,card){
+    if(card.type==='treatment')return futureCardValue(actor,card);
+    var targets=getValidTargets(actor,card);
+    var value=futureCardValue(actor,card);
+    targets.forEach(function(t){
+      var owner=state.players.find(function(p){return p.id===t.playerId;}),organ=owner.board[t.slot],score=0;
+      if(card.type==='organ')score=readyCount(actor)===3?7:4;
+      else if(card.type==='medicine')score=organ.status==='infected'?(readyCount(actor)===3?7:4.5):organ.status==='vaccinated'?2.4:1.6;
+      else if(card.type==='virus')score=organ.status==='healthy'?(readyCount(owner)===3?3.5:2):organ.status==='infected'?1.5:.7;
+      value=Math.max(value,score);
+    });
+    return value;
+  }
+  function planBotRecovery(actor,action){
+    if(!action||action.type!=='discard')return null;
+    var options=recoverableCards(actor),give=null,giveValue=Infinity,take=null,takeValue=-Infinity;
+    if(!options.length)return null;
+    actor.hand.forEach(function(c){
+      if(action.cardIds.indexOf(c.id)===-1)return;
+      var v=recoveryValue(actor,c);
+      if(v<giveValue){give=c;giveValue=v;}
+    });
+    options.forEach(function(c){
+      var v=recoveryValue(actor,c);
+      if(v>takeValue){take=c;takeValue=v;}
+    });
+    // Retener una carta potencialmente útil no justifica gastar el único intercambio.
+    return give&&take&&takeValue>=3.5&&takeValue-giveValue>=2?{takeId:take.id,giveId:give.id}:null;
+  }
+
   /* Repetir una partida normal conserva la mesa, no las cartas ni el progreso. */
   function localRematchOptions(match, mode, tutorial){
     if(mode!=='local'||tutorial||!match||!match.over||match.adv||!Array.isArray(match.players)||
@@ -551,7 +610,7 @@
       cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
     }
     var opening=replay&&replay.openingTurn!==null?replay.openingTurn:Math.floor(Math.random()*players.length);
-    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
+    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, recoveryRules:1, recoveryUsed:[], players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
     showScreen('game');
@@ -603,8 +662,9 @@
   }
   function runBotTurn(bot){
     if(TUTORIAL){ tutorialBotTurn(bot); return; }
-    var action = decideBotAction(bot);
-    if(action.type==='play'){
+    var action = decideBotAction(bot), recovery=planBotRecovery(bot,action);
+    if(recovery&&applyRecovery(bot,recovery.takeId,recovery.giveId)){ /* el intercambio reemplaza la jugada */ }
+    else if(action.type==='play'){
       if(action.card.type==='treatment') playTreatment(bot, action.card, action.target||{});
       else playCard(bot, action.card, action.target);
     } else if(action.type==='discard'){
@@ -901,7 +961,10 @@
     }
     if(hand.length&&!hand.some(function(c){
       return c.type==='treatment'?getTreatmentOptions(player,c).length>0:getValidTargets(player,c).length>0;
-    }))return {key:near?'status.raceNoPlay':'status.noPlay',tone:near?'urgent':''};
+    })){
+      var recovery=match.recoveryRules===1&&recoverableCards(player).length;
+      return {key:recovery?(near?'status.raceNoPlayRecovery':'status.noPlayRecovery'):(near?'status.raceNoPlay':'status.noPlay'),tone:near?'urgent':''};
+    }
     if(ownNear&&near)return {key:'status.raceBoth',tone:'urgent'};
     if(ownNear)return {key:'status.raceOwn',tone:'positive'};
     if(near)return {key:near===1?'status.raceRival':'status.raceRivals',tone:'urgent'};
@@ -2388,6 +2451,8 @@
     document.getElementById('btnDiscard').textContent = discardMode ? T('btn.discardConfirm',{n:discardMarks.length}) : T('btn.discard');
     document.getElementById('btnCancel').hidden = !(canAct && (discardMode || selection.cardId!==null));
     document.getElementById('btnPass').hidden = !(canAct && me().hand.length===0);
+    var recoveryButton=document.getElementById('btnRecovery');
+    if(recoveryButton)recoveryButton.hidden=!(canAct&&!discardMode&&selection.cardId===null&&recoverableCards(me()).length);
     var skip = skipTarget();
     var btnSkip = document.getElementById('btnSkip');
     btnSkip.hidden = !skip;
@@ -2444,6 +2509,50 @@
     }).catch(function(err){ toast(T('err.skip',{m:err.message})); });
   }
   document.getElementById('btnSkip').addEventListener('click', skipAbsent);
+
+  /* ================= RECUPERACIÓN TÁCTICA ================= */
+  function showRecovery(){
+    if(!isHumanTurn()||discardMode||selection.cardId!==null)return;
+    var options=recoverableCards(me());
+    if(!options.length)return;
+    var root=document.getElementById('overlayRoot'), session=state, turn=state.turnCount;
+    var wanted=null, offered=null;
+    var tEl=document.getElementById('toastEl');if(tEl){clearTimeout(tEl._h);tEl.remove();}
+    var banner=document.getElementById('turnBanner');
+    if(banner){clearTimeout(banner._h);banner.hidden=true;if(banner.getAnimations)banner.getAnimations().forEach(function(a){a.cancel();});}
+    function choices(cards,field){
+      return cards.map(function(c){
+        var tone=c.type==='treatment'?'--treatment':cardColorVar(c.color)||'--accent-strong';
+        return '<button type="button" class="recovery-choice" data-'+field+'="'+c.id+'" aria-pressed="false">'+
+          '<span class="recovery-icon" style="--recovery-tone:var('+tone+')" aria-hidden="true">'+cardIconHTML(c)+'</span><span class="recovery-copy"><strong>'+escapeHtml(cardTitle(c))+'</strong><small>'+escapeHtml(cardSub(c))+'</small></span></button>';
+      }).join('');
+    }
+    root.innerHTML='<div class="overlay" id="recoveryOverlay"><div class="modal recovery-modal"><h3>'+T('recovery.title')+'</h3>'+
+      '<p class="recovery-rule">'+T('recovery.rule')+'</p>'+
+      '<div class="recovery-group" role="group" aria-labelledby="recoverInLabel"><h4 id="recoverInLabel">'+T('recovery.take')+'</h4>'+choices(options,'recover-in')+'</div>'+
+      '<div class="recovery-group" role="group" aria-labelledby="recoverOutLabel"><h4 id="recoverOutLabel">'+T('recovery.give')+'</h4>'+choices(me().hand,'recover-out')+'</div>'+
+      '<button id="recoverConfirm" disabled>'+T('recovery.confirm')+'</button>'+
+      '<button id="recoveryClose" class="modal-sound">'+T('btn.cancel')+'</button></div></div>';
+    var confirm=document.getElementById('recoverConfirm');
+    function close(){root.innerHTML='';}
+    function update(){
+      root.querySelectorAll('[data-recover-in]').forEach(function(btn){btn.setAttribute('aria-pressed',String(Number(btn.dataset.recoverIn)===wanted));});
+      root.querySelectorAll('[data-recover-out]').forEach(function(btn){btn.setAttribute('aria-pressed',String(Number(btn.dataset.recoverOut)===offered));});
+      confirm.disabled=wanted===null||offered===null;
+    }
+    root.querySelectorAll('[data-recover-in]').forEach(function(btn){btn.addEventListener('click',function(){wanted=Number(btn.dataset.recoverIn);update();});});
+    root.querySelectorAll('[data-recover-out]').forEach(function(btn){btn.addEventListener('click',function(){offered=Number(btn.dataset.recoverOut);update();});});
+    document.getElementById('recoveryClose').addEventListener('click',close);
+    document.getElementById('recoveryOverlay').addEventListener('click',function(e){if(e.target.id==='recoveryOverlay')close();});
+    confirm.addEventListener('click',function(){
+      if(confirm.disabled||state!==session||state.turnCount!==turn||!isHumanTurn())return;
+      confirm.disabled=true;
+      if(!applyRecovery(me(),wanted,offered)){close();render();toast(T('recovery.unavailable'));return;}
+      close();clearSelection();finishHumanAction();
+    });
+  }
+  var recoveryControl=document.getElementById('btnRecovery');
+  if(recoveryControl)recoveryControl.addEventListener('click',showRecovery);
 
   /* ================= TARGET SHEET ================= */
   function closeSheet(){ var s=document.getElementById('sheetEl'); if(s) s.remove(); }
@@ -2636,7 +2745,7 @@
       '<li>'+T('help.organ')+'</li>'+
       '<li>'+T('help.virus')+'</li>'+
       '<li>'+T('help.medicine')+'</li>'+
-      '<li>'+T('help.action')+'</li>'+
+      '<li>'+T('help.action')+'</li>'+(recoveryEnabled()?'<li>'+T('help.recovery')+'</li>':'')+
       '<li>'+T('help.win')+'</li>'+
       '<li>'+T('help.doctors')+'<ul class="plist">'+[0,1,2,3].map(function(i){
         return '<li'+(i===powerOf(me()) ? ' class="mine-power"' : '')+'><b>'+T('power.'+i+'.name')+':</b> '+powerDescription(i)+(i===powerOf(me())?' <b>· '+escapeHtml(powerStatus(me()))+'</b>':'')+'</li>';
@@ -2780,6 +2889,11 @@
     if(b.mode==='local' && m.adv)fail();
     if(m.openingTurn!==undefined&&(b.mode!=='local'||!integer(m.openingTurn,0,m.players.length-1)))fail();
     if(m.powerRules!==undefined && (m.powerRules!==POWER_RULES_V2 || b.mode!=='local'))fail();
+    if(m.recoveryRules!==undefined||m.recoveryUsed!==undefined){
+      if(b.mode!=='local'||m.recoveryRules!==1||!Array.isArray(m.recoveryUsed)||
+        m.recoveryUsed.length>m.players.length||new Set(m.recoveryUsed).size!==m.recoveryUsed.length||
+        m.recoveryUsed.some(function(id){return typeof id!=='string'||!m.players.some(function(p){return p&&p.id===id;});}))fail();
+    }
     if(b.mode!=='local' && (!m.adv||m.adv.mode!==b.mode||!integer(m.adv.level,1,1000000000)||
         !Array.isArray(m.adv.rules)||!Array.isArray(m.adv.perks)||!m.adv.used||typeof b.signature!=='string'))fail();
     var legal=Object.create(null), ids=new Set();
@@ -3910,7 +4024,7 @@
         var items=focusables(modal), target=modalTabTarget(items,document.activeElement,e.shiftKey);
         if(target || !items.length){e.preventDefault();(target||modal).focus();}
       }else if(e.key==='Escape'){
-        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#backupClose');
+        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#backupClose,#recoveryClose');
         if(close){e.preventDefault();close.click();}
       }
     });
