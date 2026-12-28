@@ -858,15 +858,101 @@
   var discardMode = false;
   var discardMarks = [];
   function clearSelection(){ selection={cardId:null, targets:null}; closeSheet(); }
-  function setStatus(msg){ var el=document.getElementById('statusLine'); if(el) el.innerHTML = msg; }
+  /* Lectura de la carrera: solo información pública, sin simular ni modificar una jugada. */
+  function raceEnabled(){
+    return GAME_MODE==='local' && !TUTORIAL && state && !state.adv;
+  }
+  function raceSnapshot(match, humanId){
+    var own=match.players.find(function(p){return p.id===humanId;});
+    if(!own)return null;
+    var rivals=match.players.filter(function(p){return p.id!==humanId;}).map(function(p){
+      return {id:p.id,name:p.name,healthy:readyCount(p)};
+    });
+    var healthy=readyCount(own), lead=rivals.reduce(function(n,p){return Math.max(n,p.healthy);},0);
+    return {healthy:healthy,rivals:rivals,gap:lead-healthy,finished:healthy===COLORS.length||lead===COLORS.length};
+  }
+  function raceTargetKind(match,player,card,target){
+    if(!player||!card||!target)return '';
+    var owner=match.players.find(function(p){return p.id===target.playerId;});
+    if(!owner||readyCount(owner)!==COLORS.length-1)return '';
+    var organ=owner.board[target.slot];
+    if(owner===player&&((card.type==='organ'&&!organ)||(card.type==='medicine'&&organ&&organ.status==='infected')))return 'win';
+    if(owner!==player&&card.type==='virus'&&organ&&organ.status==='healthy')return 'stop';
+    return '';
+  }
+  function selectedRaceCard(){
+    if(!raceEnabled()||selection.cardId===null)return null;
+    return (me().hand||[]).find(function(c){return c.id===selection.cardId;})||null;
+  }
+  function raceStatus(match, player, targets, selectedId, discarding){
+    if(discarding)return {key:'status.discardMode'};
+    if(!player)return null;
+    var race=raceSnapshot(match,player.id);
+    if(!race||race.finished)return null;
+    var near=race.rivals.filter(function(p){return p.healthy===COLORS.length-1;}).length;
+    var ownNear=race.healthy===COLORS.length-1;
+    var hand=player.hand||[];
+    if(selectedId!==null){
+      var card=hand.find(function(c){return c.id===selectedId;});
+      var choices=targets||[];
+      if(choices.some(function(t){return raceTargetKind(match,player,card,t)==='win';}))return {key:'status.raceWinMove',tone:'positive'};
+      if(choices.some(function(t){return raceTargetKind(match,player,card,t)==='stop';}))return {key:'status.raceStopMove',tone:'urgent'};
+      return null;
+    }
+    if(hand.length&&!hand.some(function(c){
+      return c.type==='treatment'?getTreatmentOptions(player,c).length>0:getValidTargets(player,c).length>0;
+    }))return {key:near?'status.raceNoPlay':'status.noPlay',tone:near?'urgent':''};
+    if(ownNear&&near)return {key:'status.raceBoth',tone:'urgent'};
+    if(ownNear)return {key:'status.raceOwn',tone:'positive'};
+    if(near)return {key:near===1?'status.raceRival':'status.raceRivals',tone:'urgent'};
+    return null;
+  }
+  /* El seguimiento es efímero por partida: no cambia guardados, XP, reglas ni el mazo.
+     Una remontada requiere haber estado a dos órganos del líder y alcanzar al líder
+     gracias a una jugada propia; detener a un rival requiere bajar su cuenta de 3. */
+  var raceMemory=null;
+  function raceMoment(previous, current, ownAction){
+    var behind=!!(previous&&previous.behind);
+    var event=null;
+    if(previous&&ownAction&&!current.finished){
+      var stopped=current.rivals.filter(function(p){
+        return p.healthy<COLORS.length-1&&previous.snapshot.rivals.some(function(old){return old.id===p.id&&old.healthy===COLORS.length-1;});
+      });
+      if(behind&&previous.snapshot.gap>0&&current.gap<=0)event={key:'moment.comeback'};
+      else if(stopped.length===1)event={key:'moment.stopped',params:{n:stopped[0].name}};
+      else if(stopped.length>1)event={key:'moment.stoppedMany',params:{n:stopped.length}};
+    }
+    if(current.gap>=2)behind=true;
+    else if(current.gap<=0)behind=false;
+    return {snapshot:current,behind:behind,event:event};
+  }
+  function updateRaceMoments(){
+    if(!raceEnabled()||state.over){raceMemory=null;return;}
+    var snapshot=raceSnapshot(state,MY_ID);
+    if(!snapshot){raceMemory=null;return;}
+    var previous=raceMemory&&raceMemory.match===state?raceMemory:null;
+    var last=state.log[0], logKey=last?JSON.stringify(last):null;
+    var ownAction=!!(previous&&previous.logKey!==logKey&&last&&last.p&&last.p.ai===MY_ID);
+    var next=raceMoment(previous,snapshot,ownAction);
+    next.match=state;next.logKey=logKey;raceMemory=next;
+    if(next.event)toast(T(next.event.key,next.event.params),2400);
+  }
+  function setStatus(msg,tone){
+    var el=document.getElementById('statusLine');
+    if(el){if(el.innerHTML!==msg)el.innerHTML=msg;el.dataset.moment=tone||'';}
+  }
   function updateStatusLine(){
     if(!state) return;
     var info=turnPresentation();
     if(info.mode==='over'){ setStatus(T('status.over')); return; }
     if(info.syncing){ setStatus(T('status.syncing')); return; }
     if(info.mode==='waiting'){ setStatus(T('status.glove')); return; }
-    if(info.mode==='mine') setStatus(T('status.mine'));
-    else setStatus(escapeHtml(T('status.other',{n:currentPlayer().name})));
+    if(info.mode==='mine'){
+      var hint=raceEnabled()?raceStatus(state,me(),selection.targets,selection.cardId,discardMode):null;
+      if(hint)setStatus(T(hint.key),hint.tone);
+      else if(discardMode)setStatus(T('status.discardMode'));
+      else setStatus(T('status.mine'));
+    }else setStatus(escapeHtml(T('status.other',{n:currentPlayer().name})));
   }
   var lastLogShown = null;
   var seenCardIds = {};
@@ -994,6 +1080,7 @@
     var cls = ['slot'];
     if(s) cls.push('filled', s.status);
     if(opts.targetable) cls.push('targetable');
+    if(opts.decisive) cls.push('decisive-target');
     var ti = touchInfo(owner.id+':'+color); if(ti && ti.by!==MY_ID) cls.push('touched');
     var styleAttr = ' style="--slot-color:var(--c-'+color+')"';
     var icon = organIcon(color,s ? s.status : 'empty');
@@ -1002,10 +1089,10 @@
     if(s && s.status==='immune') badge = '<div class="badge immune-badge">'+SHIELD_ICON+'</div>';
     if(s && s.status==='vaccinated') badge = '<div class="badge immune-badge vaccine-badge">'+SHIELD_OUTLINE+'</div>';
     if(barrierActive(s)){ cls.push('barrier'); badge += '<div class="badge barrier-badge">'+BARRIER_ICON+'</div>'; }
-    var label = colorLabel(color) + (s ? ' · '+statusLabel(s.status) : '') + (opts.targetable?' · '+T('slot.target'):'');
+    var label = colorLabel(color) + (s ? ' · '+statusLabel(s.status) : '') + (opts.targetable?' · '+T('slot.target'):'')+(opts.decisive?' · '+T('race.target.'+opts.decisive):'');
     return '<button type="button" class="'+cls.join(' ')+'" data-owner="'+owner.id+'" data-slot="'+color+'"'+styleAttr+' aria-label="'+escapeHtml(owner.name+': '+label)+'">'+
       '<span class="cb-mark" aria-hidden="true">'+CB_MARK[color]+'</span>'+
-      '<div class="slot-icon">'+icon+'</div>'+badge+
+      '<div class="slot-icon">'+icon+'</div>'+badge+(opts.decisive?'<span class="decisive-mark" aria-hidden="true">!</span>':'')+
       '<div class="slot-label">'+colorLabel(color)+'</div>'+
       (s ? '<div class="slot-state">'+statusLabel(s.status)+'</div>' : '')+
       '</button>';
@@ -2142,6 +2229,7 @@
     renderActionBar();
     updateStatusLine();
     animatePlays(before);
+    updateRaceMoments();
     tutorialSync();
     advHudSync();
     /* al empezar, recuerda qué doctor eres y cuál es tu poder */
@@ -2185,18 +2273,25 @@
     var el = document.getElementById('opponents');
     var scrollLeft = el.scrollLeft;   /* evita que la lista salte al inicio al re-renderizar */
     var targets = (selection.cardId!==null && isHumanTurn()) ? selection.targets||[] : [];
+    var selected=selectedRaceCard();
     var rivalActive=turnPresentation().mode==='rival' ? currentPlayer() : null;
     var markup = opponentsOf(me()).map(function(p){
       var active = p===rivalActive ? ' active' : '';
       var slots = COLORS.map(function(c){
         var targetable = targets.some(function(t){ return t.playerId===p.id && t.slot===c; });
-        return slotHTML(p, c, {targetable:targetable});
+        return slotHTML(p, c, {targetable:targetable,decisive:targetable&&selected?raceTargetKind(state,me(),selected,{playerId:p.id,slot:c}):''});
       }).join('');
       var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'" aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+T('ai.style.'+profileId(p))+' ›</button>' : '';
+      var progress='';
+      if(raceEnabled()){
+        var n=readyCount(p),close=!state.over&&n===COLORS.length-1;
+        var label=T(close?'race.nearLabel':'myBody.progress',{n:n});
+        progress='<span class="rival-progress" data-close="'+close+'" aria-label="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'">'+n+'/'+COLORS.length+(close?' !':'')+'</span>';
+      }
       var handCount = p.hand ? p.hand.length : ((state.handCounts && state.handCounts[p.id]) || 0);
       var backs = ''; for(var b=0;b<handCount;b++) backs += '<span class="cardback"></span>';
       return '<div class="oppcard'+active+'"'+(active?' aria-current="true"':'')+'>'+
-        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+powerDescription(powerOf(p))+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+(GAME_MODE==='online'&&state.onlineProtocol===2&&!p.isBot?presenceBadge(p.id):'')+personality+'</div></div><div class="opphand mono">'+backs+' '+handCount+'</div></div>'+
+        '<div class="opphead"><div class="oppwho" title="'+escapeHtml(T('power.'+powerOf(p)+'.name')+': '+powerDescription(powerOf(p))+' · '+powerStatus(p))+'">'+avatarHTML(p.avatar!==undefined ? p.avatar : state.players.indexOf(p), moodOf(p), p.boss ? p.bossAvatar : undefined)+'<div class="rival-id"><div class="oppname">'+escapeHtml(p.name)+'</div>'+(GAME_MODE==='online'&&state.onlineProtocol===2&&!p.isBot?presenceBadge(p.id):'')+personality+'</div></div><div class="oppmetrics">'+progress+'<div class="opphand mono">'+backs+' '+handCount+'</div></div></div>'+
         '<div class="oppslots">'+slots+'</div>'+
       '</div>';
     }).join('');
@@ -2219,11 +2314,12 @@
   function renderMyBoard(){
     var targets = (selection.cardId!==null && isHumanTurn()) ? selection.targets||[] : [];
     var el = document.getElementById('myBoard');
+    var selected=selectedRaceCard();
     var progress=document.getElementById('bodyProgress');
-    if(progress){var n=readyCount(me());progress.textContent=T('myBody.progress',{n:n});progress.dataset.complete=String(n===COLORS.length);}
+    if(progress){var n=readyCount(me());progress.textContent=T('myBody.progress',{n:n});progress.dataset.complete=String(n===COLORS.length);progress.dataset.close=String(!!(raceEnabled()&&!state.over&&n===COLORS.length-1));}
     renderMarkup(el,COLORS.map(function(c){
       var targetable = targets.some(function(t){ return t.playerId===me().id && t.slot===c; });
-      return slotHTML(me(), c, {targetable:targetable});
+      return slotHTML(me(), c, {targetable:targetable,decisive:targetable&&selected?raceTargetKind(state,me(),selected,{playerId:MY_ID,slot:c}):''});
     }).join(''));
   }
   function renderHand(){
@@ -2417,6 +2513,7 @@
     }
     var card = me().hand.find(function(c){ return c.id===cardId; });
     if(!card) return;
+    if(raceEnabled()){var notice=document.getElementById('toastEl');if(notice){clearTimeout(notice._h);notice.classList.remove('show');}}
     if(TUTORIAL && selection.cardId!==cardId && !tutCardOk(card)){ toast(T('tut.wrong')); return; }
     if(selection.cardId===cardId){ clearSelection(); render(); return; }
     Sfx.play('tap');
@@ -2488,7 +2585,7 @@
     var c = e.target.closest('.card'); if(!c) return;
     handleCardTap(Number(c.dataset.cardId));
     if(e.detail===0 && selection.cardId===Number(c.dataset.cardId)){
-      var target=document.querySelector('#sheetEl .opt, #sheetEl .cancel') || document.querySelector('#screenGame .slot.targetable');
+      var target=document.querySelector('#sheetEl .opt, #sheetEl .cancel') || document.querySelector('#screenGame .slot.decisive-target') || document.querySelector('#screenGame .slot.targetable');
       if(target) target.focus();
     }
   });

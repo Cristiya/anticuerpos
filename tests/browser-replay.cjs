@@ -18,6 +18,26 @@ window.__replayTest={
     const card=take('kidney');actor.hand.push(card);state.players.forEach(drawToHand);
     clearSelection();render();return card.id;
   },
+  stopFixture:()=>{
+    clearTimeout(botTimer);botTimer=null;state.deck=buildDeck();state.discard=[];state.turn=0;state.turnCount=12;
+    state.log=[{k:'start',p:{}}];raceMemory=null;
+    state.players.forEach(p=>{p.hand=[];COLORS.forEach(c=>p.board[c]=null);});
+    function take(type,color){const i=state.deck.findIndex(c=>c.type===type&&c.color===color);if(i<0)throw Error('Missing fixture card');return state.deck.splice(i,1)[0];}
+    function place(p,c,status){const card=take('organ',c);p.board[c]={id:card.id,color:c,wild:false,status};}
+    const human=state.players[0];
+    place(human,'heart','healthy');
+    state.players.slice(1,3).forEach(p=>COLORS.slice(0,3).forEach(c=>place(p,c,'healthy')));
+    const virus=take('virus','heart');human.hand.push(virus);state.players.forEach(drawToHand);
+    clearSelection();render();return virus.id;
+  },
+  noPlayFixture:()=>{
+    clearTimeout(botTimer);botTimer=null;state.turn=0;state.turnCount++;
+    const human=state.players[0];state.players.forEach(p=>{state.deck.push(...p.hand);p.hand=[];});
+    for(let i=0;i<3;i++){const j=state.deck.findIndex(c=>c.type==='medicine'&&c.color==='kidney');if(j<0)throw Error('Missing fixture card');human.hand.push(state.deck.splice(j,1)[0]);}
+    state.players.slice(1).forEach(drawToHand);
+    clearSelection();discardMode=false;discardMarks=[];render();
+  },
+  freeze:()=>{clearTimeout(botTimer);botTimer=null;},
   botFinish:()=>runBotTurn(currentPlayer())
 };
 `;
@@ -49,6 +69,8 @@ const server=http.createServer((req,res)=>{
       const before=await page.evaluate(()=>window.__replayTest.snapshot());
       const cardId=await page.evaluate(()=>window.__replayTest.nearFinish(true));
       await page.locator('#hand [data-card-id="'+cardId+'"]').click();
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/Puedes ganar/:/You can win/);
+      assert.equal(await page.locator('#myBoard [data-slot="kidney"].decisive-target').count(),1);
       await page.locator('#myBoard [data-slot="kidney"]').click();
       await page.locator('#localRematch').waitFor();
       assert.equal(await page.locator('.match-recap-grid strong').first().textContent(),'4/4');
@@ -76,7 +98,31 @@ const server=http.createServer((req,res)=>{
       await page.locator('#playAgain').click();
       await page.locator('#screenSetup').waitFor();
       assert.equal(await page.locator('#screenSetup').evaluate(e=>e.inert),false);
+      await page.locator('#oppSelect [data-n="4"]').click();
+      await page.locator('#btnStartLocal').click();
+      const virusId=await page.evaluate(()=>window.__replayTest.stopFixture());
+      assert.equal(await page.locator('.rival-progress[data-close=true]').count(),2);
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/Varios rivales/:/Several opponents/);
+      await page.locator('#hand [data-card-id="'+virusId+'"]').click();
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/Puedes frenar/:/You can stop/);
+      assert.equal(await page.locator('#opponents .decisive-target').count(),2);
+      if(process.env.TENSION_SCREENSHOT)await page.screenshot({path:process.env.TENSION_SCREENSHOT+'-'+width+'.png'});
+      await page.locator('#opponents [data-owner="bot0"][data-slot="heart"]').click();
+      await page.evaluate(()=>window.__replayTest.freeze());
+      assert.equal(await page.locator('.rival-progress[data-close=true]').count(),1);
+      assert.match(await page.locator('#toastEl').textContent(),lang==='es'?/Frenaste a/:/You stopped/);
+      await page.evaluate(()=>window.__replayTest.noPlayFixture());
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/No tienes jugadas válidas/:/No valid plays/);
+      await page.locator('#btnDiscard').click();
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/Elige de 1 a 3/:/Pick 1 to 3/);
+      await page.locator('#hand .card').first().click();
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/Elige de 1 a 3/:/Pick 1 to 3/);
+      await page.locator('#btnCancel').click();
+      assert.match(await page.locator('#statusLine').textContent(),lang==='es'?/No tienes jugadas válidas/:/No valid plays/);
+      const overflowState=await page.locator('#opponents').evaluate(e=>e.scrollWidth>e.clientWidth+1);
+      assert.equal(overflowState,false,'horizontal opponent overflow '+width);
       assert.deepEqual(errors,[]);
+      console.log('Tensión navegador OK: '+width+'×'+height+' '+lang+' (4 rivales, jugada decisiva, freno, descarte)');
       console.log('Revancha navegador OK: '+width+'×'+height+' '+lang+' (victoria, derrota, revancha, menú)');
       await context.close();
     }

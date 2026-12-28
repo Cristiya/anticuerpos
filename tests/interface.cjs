@@ -36,11 +36,11 @@ assert.ok(css.includes('@media(min-width:850px)'));
 assert.ok(css.includes('max-height:calc(100dvh'));
 function part(a,b){const start=js.indexOf(a),end=js.indexOf(b,start);assert.ok(start>=0&&end>start,a);return js.slice(start,end)}
 const els={myBoard:{},bodyProgress:{dataset:{}},turnIndicator:{dataset:{}}},player={id:'human',name:'You',board:{heart:{status:'healthy'},brain:{status:'infected'},lung:{status:'immune'},kidney:null}};
-const ctx={GAME_MODE:'local',onlinePending:false,onlineRoomFresh:true,glovePending:()=>false,document:{getElementById:id=>els[id]},state:{over:false},MY_ID:'human',currentPlayer:()=>player,me:()=>player,
+const ctx={GAME_MODE:'local',TUTORIAL:false,discardMode:false,onlinePending:false,onlineRoomFresh:true,glovePending:()=>false,document:{getElementById:id=>els[id]},state:{over:false},MY_ID:'human',currentPlayer:()=>player,me:()=>player,
   T:(k,p)=>p?k+':'+p.n:k,escapeHtml:s=>s,selection:{cardId:null},isHumanTurn:()=>true,COLORS:['heart','brain','lung','kidney'],
   readyCount:p=>Object.values(p.board).filter(o=>o&&o.status!=='infected').length,
   slotHTML:(p,c)=>c,renderMarkup:(el,markup)=>el.markup=markup};
-vm.runInNewContext(part('function turnPresentation','function renderPiles')+part('function updateStatusLine','var lastLogShown')+part('function renderMyBoard','function renderHand'),ctx);
+vm.runInNewContext(part('function turnPresentation','function renderPiles')+part('function raceEnabled','var lastLogShown')+part('function renderMyBoard','function renderHand'),ctx);
 ctx.renderTopbar();assert.equal(els.turnIndicator.dataset.turn,'mine');
 ctx.renderMyBoard();assert.equal(els.bodyProgress.textContent,'myBody.progress:2');assert.equal(els.bodyProgress.dataset.complete,'false');
 player.board.brain.status='vaccinated';player.board.kidney={status:'healthy'};ctx.renderMyBoard();assert.equal(els.bodyProgress.textContent,'myBody.progress:4');assert.equal(els.bodyProgress.dataset.complete,'true');
