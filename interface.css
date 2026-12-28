@@ -14,7 +14,7 @@ button,summary,input,select{touch-action:manipulation}
 button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{
   outline:3px solid var(--accent);outline-offset:3px;
 }
-.btn-primary,.modal button:not(.modal-sound):not(.modal-secondary):not(.doctor-option):not(.mat-choice):not(.perk-opt):not(.rank-flag):not(.rank-tab):not(.recovery-choice){
+.btn-primary,.modal button:not(.modal-sound):not(.modal-secondary):not(.doctor-option):not(.mat-choice):not(.perk-opt):not(.rank-flag):not(.rank-tab):not(.recovery-choice):not(.collection-choice):not(.collection-tab){
   background:var(--accent-strong);color:var(--accent-ink);
   border:1px solid color-mix(in srgb,var(--accent-strong) 80%,var(--ink));
   border-radius:12px;min-height:44px;text-align:center;box-shadow:0 3px 0 color-mix(in srgb,var(--accent-strong) 65%,var(--ink));
@@ -280,3 +280,36 @@ html[data-graphics="low"] :is(.overlay,.topbar,.handbar,.zoom-layer){
 .event-modal .adv-prog{display:block;margin-bottom:10px;}
 
 .event-goal{padding:9px 10px;border-radius:10px;background:var(--surface-2);color:var(--ink);font-size:.84rem;line-height:1.45;}
+
+/* Cosmetics are display-only: card faces and rules keep their original colours. */
+.xp-title-text{display:block;color:#a8e8d9;font-size:.72rem;line-height:1.2;font-weight:650;margin-top:3px;overflow-wrap:anywhere}
+.collection-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}
+.modal .collection-tab{font:inherit;font-size:.78rem;font-weight:750;min-height:42px;padding:8px 4px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink)}
+.modal .collection-tab[aria-pressed=true]{color:white;background:#126d63;border-color:#126d63}
+.modal.rewards .collection-count{margin:8px 0;color:var(--ink-dim);font-weight:750}
+.modal .collection-choice,.collection-trophy{min-width:0;display:grid;grid-template-columns:1fr;gap:6px;justify-items:center;align-content:start;text-align:center;padding:9px 5px;background:var(--surface-2);border:2px solid transparent;color:var(--ink);border-radius:12px;font-size:.82rem;margin:0;line-height:1.3}
+.modal .collection-choice[aria-pressed=true]{border-color:var(--accent);color:var(--accent-strong)}
+.modal .collection-choice:disabled{opacity:.74;cursor:not-allowed}
+.collection-trophy.locked{opacity:.75}
+.collection-choice b,.collection-trophy b{overflow-wrap:anywhere}
+.collection-choice small,.collection-trophy small{font-size:.72rem;font-weight:500;line-height:1.3;color:var(--ink-dim)}
+.collection-back-art{width:52px;height:68px;display:grid;place-items:center;border:2px solid #fff;border-radius:8px;color:#fff;background:var(--back-art,linear-gradient(145deg,#25628b,#112a50));box-shadow:0 2px 6px #0003,inset 0 0 0 2px #ffffff38}
+.collection-back-art svg{width:30px;height:30px;filter:drop-shadow(0 1px 3px #0006)}
+[data-card-back=micro]{--back-art:radial-gradient(circle at 20% 20%,#85e2ba55 0 7%,transparent 8% 100%) 0 0/24px 24px,radial-gradient(circle at 75% 65%,#90f7ba55 0 17%,transparent 18% 100%) 0 0/30px 30px,linear-gradient(145deg,#168278,#12443f)}
+[data-card-back=prism]{--back-art:repeating-conic-gradient(from 25deg at 50% 50%,#d1a9ff38 0deg 30deg,transparent 30deg 60deg),linear-gradient(145deg,#7857b5,#34275e)}
+[data-card-back=gold]{--back-art:repeating-linear-gradient(45deg,#ffdfa34d 0 2px,transparent 2px 9px),linear-gradient(145deg,#956616,#47300e)}
+[data-card-back=nebula]{--back-art:radial-gradient(ellipse at 70% 20%,#c284f75c,transparent 65%),radial-gradient(circle,#fff8 1px,transparent 2px) 2px 8px/19px 21px,linear-gradient(145deg,#3b3266,#101a42)}
+[data-card-back=winner]{--back-art:repeating-linear-gradient(135deg,#d9bc773d 0 3px,transparent 3px 12px),radial-gradient(ellipse at center,#247e79,#12333e)}
+.game[data-card-back]:not([data-card-back=standard]) .drawpile{background:var(--back-art);color:white;box-shadow:inset 0 0 0 2px #ffffff38,0 2px #173a4b,0 4px #b4e5e3,0 6px #143053}
+.game[data-card-back]:not([data-card-back=standard]) .cardback{background:var(--back-art)}
+.collection-emblem{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #fff8;box-shadow:0 2px 6px #132f4630,inset 0 0 0 2px #ffffff44;background:linear-gradient(145deg,#e1b458,#8a5a18);color:#fff;font-size:1.4rem}
+.collection-emblem[data-emblem=trophy_daily],.collection-emblem[data-emblem=healer]{background:linear-gradient(145deg,#29a795,#125a50)}
+.collection-emblem[data-emblem=trophy_tower],.collection-emblem[data-emblem=researcher]{background:linear-gradient(145deg,#7a83d0,#3b4389)}
+.collection-emblem[data-emblem=trophy_campaign],.collection-emblem[data-emblem=campaigner]{background:linear-gradient(145deg,#ae6552,#70362d)}
+.collection-emblem[data-emblem=trophy_elite],.collection-emblem[data-emblem=elite]{background:linear-gradient(145deg,#9275d4,#503986)}
+.collection-emblem.locked{background:#546575;color:white}
+.collection-emblem svg{width:21px;height:21px}
+.modal.rewards .collection-note{font-size:.75rem;color:var(--ink-dim)}
+.collection-new{margin-top:7px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.collection-new ul{margin:4px 0 0;padding-left:17px;font-size:.8rem}
+@media(min-width:650px){.collection-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}

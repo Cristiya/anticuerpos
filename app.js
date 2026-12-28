@@ -1414,13 +1414,44 @@
   var CB_MARK = {heart:'♥', brain:'◆', lung:'▲', kidney:'●', wild:'★'};   /* símbolo por color para el modo daltónico */
 
   /* ================= Estadísticas y logros (solo en este dispositivo) ================= */
-  var STAT_DEFAULT = {xp:-1, mat:'classic', rewarded:[], games:0, wins:0, losses:0, streak:0, best:0, heals:0, destroys:0, infections:0, immunes:0, barriers:0, cards:0, hardWins:0, onlineWins:0, doctor:[0,0,0,0], doctorWins:[0,0,0,0], ach:{}};
+  var STAT_DEFAULT = {xp:-1, mat:'classic', cardBack:'standard', title:'intern', collected:[], rewarded:[], games:0, wins:0, losses:0, streak:0, best:0, heals:0, destroys:0, infections:0, immunes:0, barriers:0, cards:0, hardWins:0, onlineWins:0, doctor:[0,0,0,0], doctorWins:[0,0,0,0], ach:{}};
+  // Colección cosmética local: los identificadores no dependen del idioma ni del modo de juego.
+  var COLLECTION=[
+    {id:'standard',kind:'back',level:1},{id:'micro',kind:'back',level:2},{id:'prism',kind:'back',level:4},
+    {id:'gold',kind:'back',level:8},{id:'nebula',kind:'back',level:12},{id:'winner',kind:'back',weekly:true},
+    {id:'intern',kind:'title',level:1},{id:'healer',kind:'title',ach:'healer'},{id:'fortress',kind:'title',ach:'fortress'},
+    {id:'elite',kind:'title',ach:'hard_win'},{id:'campaigner',kind:'title',ach:'adv_campaign'},
+    {id:'weekly',kind:'title',weekly:true},{id:'researcher',kind:'title',level:15},
+    {id:'trophy_first',kind:'trophy',ach:'first_win'},{id:'trophy_daily',kind:'trophy',ach:'daily_first'},
+    {id:'trophy_tower',kind:'trophy',ach:'adv_tower5'},{id:'trophy_weekly',kind:'trophy',weekly:true},
+    {id:'trophy_campaign',kind:'trophy',ach:'adv_campaign'},{id:'trophy_elite',kind:'trophy',ach:'hard_win'}
+  ];
+  function collectionEligible(item,s,weekly){
+    return item.level!==undefined?playerLevel(s.xp)>=item.level:item.weekly?
+      !!((weekly&&weekly.cleared===3)||(s.ach&&s.ach.weekly_champion)):
+      !!(s.ach&&Number.isSafeInteger(s.ach[item.ach])&&s.ach[item.ach]>0);
+  }
+  function normalizeCollection(s,weekly){
+    var old=Array.isArray(s.collected)?s.collected:[];
+    var collected=COLLECTION.filter(function(item){return old.indexOf(item.id)!==-1||collectionEligible(item,s,weekly);}).map(function(item){return item.id;});
+    s.collected=collected;
+    if(!COLLECTION.some(function(item){return item.kind==='back'&&item.id===s.cardBack&&collected.indexOf(item.id)!==-1;}))s.cardBack='standard';
+    if(!COLLECTION.some(function(item){return item.kind==='title'&&item.id===s.title&&collected.indexOf(item.id)!==-1;}))s.title='intern';
+    return collected.filter(function(id){return old.indexOf(id)===-1;});
+  }
+  function syncCollection(){
+    var before=JSON.stringify([STATS.collected,STATS.cardBack,STATS.title]);
+    normalizeCollection(STATS,typeof WEEKLY==='undefined'?null:WEEKLY);
+    return before!==JSON.stringify([STATS.collected,STATS.cardBack,STATS.title]);
+  }
   function freshStats(){ return JSON.parse(JSON.stringify(STAT_DEFAULT)); }
   function loadStats(){
     var s = freshStats();
     try{ var o = JSON.parse(localStorage.getItem('anticuerpos_stats')||'{}'); for(var k in s){ if(o[k]!==undefined && typeof o[k]===typeof s[k]) s[k] = o[k]; } }catch(e){}
     if(!Number.isSafeInteger(s.xp) || s.xp<0) s.xp=earnedXP(s.games,s.wins);
     if(!Array.isArray(s.rewarded)) s.rewarded=[];
+    if(!s.ach||typeof s.ach!=='object'||Array.isArray(s.ach))s.ach={};
+    normalizeCollection(s,null);
     return s;
   }
   var STATS = loadStats(), gameFlags = {hit:false};
@@ -1438,34 +1469,78 @@
   function playerLevel(xp){ return 1+Math.floor(xp/100); }
   function progressBar(){
     var xp=STATS.xp, level=playerLevel(xp);
-    return '<span class="xp-medal">'+level+'</span><span class="xp-track"><span class="xp-caption"><b>'+T('xp.level',{n:level})+'</b><span>'+xp%100+' / 100 XP</span></span><progress max="100" value="'+xp%100+'"></progress></span>';
+    return '<span class="xp-medal">'+level+'</span><span class="xp-track"><span class="xp-caption"><b>'+T('xp.level',{n:level})+'</b><span>'+xp%100+' / 100 XP</span></span><small class="xp-title-text">'+T('collection.'+STATS.title)+'</small><progress max="100" value="'+xp%100+'"></progress></span>';
   }
   function refreshProgress(){
     if(mats.indexOf(STATS.mat)<0 || mats.indexOf(STATS.mat)>=playerLevel(STATS.xp)) STATS.mat='classic';
-    updateScene(document.getElementById('screenGame'),STATS.mat);
+    if(syncCollection())saveStats();
+    var game=document.getElementById('screenGame');game.dataset.cardBack=STATS.cardBack;
+    updateScene(game,STATS.mat);
     document.getElementById('btnProgress').innerHTML=progressBar()+'<span class="xp-link">'+T('xp.prizes')+' ›</span>';
   }
-  function showRewards(){
-    var root=document.getElementById('overlayRoot'), level=playerLevel(STATS.xp);
-    var tiles=mats.map(function(id,i){
-      var locked=i>=level, active=id===STATS.mat;
-      return '<button class="mat-choice" data-mat="'+id+'" aria-pressed="'+active+'" '+(locked?'disabled':'')+'><span class="mat-art">'+(locked?ICON_LOCK:active?ICON_CHECK:'')+'</span><b>'+T('mat.'+id)+'</b><small>'+T(locked?'xp.level':active?'xp.active':'xp.use',{n:i+1})+'</small></button>';
-    }).join('');
-    root.innerHTML='<div class="overlay" id="rewardOverlay"><div class="modal rewards" role="dialog" aria-modal="true" aria-labelledby="xpTitle"><h3 id="xpTitle">'+T('xp.prizes')+'</h3><div class="xp-row">'+progressBar()+'</div><p>'+T('xp.rules')+'</p><div class="mat-grid">'+tiles+'</div><p>'+T(level<mats.length?'xp.next':'xp.all',{n:100-STATS.xp%100,mat:level<mats.length?T('mat.'+mats[level]):''})+'</p><button id="xpClose">'+T('help.close')+'</button></div></div>';
+  function collectionRequirement(item){
+    return item.level!==undefined?T('xp.level',{n:item.level}):item.weekly?T('collection.weeklyRequirement'):T('ach.'+item.ach+'.desc');
+  }
+  function equipCollection(kind,id){
+    var field=kind==='back'?'cardBack':kind==='title'?'title':null;
+    if(!field||!COLLECTION.some(function(item){return item.id===id&&item.kind===kind;})||STATS.collected.indexOf(id)===-1)return false;
+    STATS[field]=id;return true;
+  }
+  function showRewards(tab){
+    var root=document.getElementById('overlayRoot'),level=playerLevel(STATS.xp),tabs=['scene','back','title','trophy'];
+    if(tabs.indexOf(tab)===-1)tab='scene';
+    if(syncCollection())saveStats();
+    var tiles='',total=0,unlocked=0;
+    if(tab==='scene'){
+      total=mats.length;unlocked=Math.min(level,total);
+      tiles=mats.map(function(id,i){
+        var locked=i>=level,active=id===STATS.mat;
+        return '<button class="mat-choice" data-mat="'+id+'" aria-pressed="'+active+'" '+(locked?'disabled':'')+'><span class="mat-art">'+(locked?ICON_LOCK:active?ICON_CHECK:'')+'</span><b>'+T('mat.'+id)+'</b><small>'+T(locked?'xp.level':active?'xp.active':'xp.use',{n:i+1})+'</small></button>';
+      }).join('');
+    }else{
+      var items=COLLECTION.filter(function(item){return item.kind===tab;});total=items.length;
+      unlocked=items.filter(function(item){return STATS.collected.indexOf(item.id)!==-1;}).length;
+      tiles=items.map(function(item){
+        var locked=STATS.collected.indexOf(item.id)===-1,active=tab==='back'?STATS.cardBack===item.id:tab==='title'?STATS.title===item.id:false;
+        var art=tab==='back'?'<span class="collection-back-art" data-card-back="'+item.id+'" aria-hidden="true">'+DECK_ICON+'</span>':
+          '<span class="collection-emblem '+(locked?'locked':'')+'" data-emblem="'+item.id+'" aria-hidden="true">'+(locked?ICON_LOCK:'★')+'</span>';
+        var content=art+'<b>'+T('collection.'+item.id)+'</b><small>'+ (tab==='trophy'&&!locked?T('collection.earned'):active?T('xp.active'):locked?collectionRequirement(item):T('collection.equip'))+'</small>';
+        if(tab==='trophy')return '<div class="collection-trophy'+(locked?' locked':'')+'">'+content+'</div>';
+        return '<button class="collection-choice" data-collection-kind="'+tab+'" data-collection-id="'+item.id+'" aria-pressed="'+active+'" '+(locked?'disabled':'')+'>'+content+'</button>';
+      }).join('');
+    }
+    var nextLevel=Infinity,names=[];
+    mats.forEach(function(id,i){if(i+1>level&&(i+1)<nextLevel){nextLevel=i+1;}});
+    COLLECTION.forEach(function(item){if(item.level>level&&STATS.collected.indexOf(item.id)===-1&&item.level<nextLevel)nextLevel=item.level;});
+    if(Number.isFinite(nextLevel)){
+      mats.forEach(function(id,i){if(i+1===nextLevel)names.push(T('mat.'+id));});
+      COLLECTION.forEach(function(item){if(item.level===nextLevel&&STATS.collected.indexOf(item.id)===-1)names.push(T('collection.'+item.id));});
+    }
+    var next=Number.isFinite(nextLevel)?T('collection.next',{n:(nextLevel-1)*100-STATS.xp,items:names.join(' · ')}):T('collection.levelComplete');
+    root.innerHTML='<div class="overlay" id="rewardOverlay"><div class="modal rewards" role="dialog" aria-modal="true" aria-labelledby="xpTitle"><h3 id="xpTitle">'+T('xp.prizes')+'</h3><div class="xp-row">'+progressBar()+'</div><p>'+T('xp.rules')+'</p>'+
+      '<div class="collection-tabs" role="group" aria-label="'+escapeHtml(T('collection.sections'))+'">'+tabs.map(function(t){return '<button class="collection-tab" data-collection-tab="'+t+'" aria-pressed="'+(t===tab)+'">'+T('collection.tab.'+t)+'</button>';}).join('')+'</div>'+
+      '<p class="collection-count">'+T('collection.count',{n:unlocked,total:total})+'</p><div class="mat-grid">'+tiles+'</div><p>'+escapeHtml(next)+'</p><p class="collection-note">'+T('collection.cosmetic')+'</p><button id="xpClose">'+T('help.close')+'</button></div></div>';
     var overlay=document.getElementById('rewardOverlay');
     function close(){root.innerHTML='';document.getElementById('btnProgress').focus();}
     overlay.onclick=function(e){
-      if(e.target===overlay || e.target.id==='xpClose') return close();
-      var btn=e.target.closest('.mat-choice');
-      if(!btn || btn.disabled || btn.dataset.mat===STATS.mat) return;
-      STATS.mat=btn.dataset.mat; saveStats(); refreshProgress(); Sfx.play('tap');
+      if(e.target===overlay||e.target.id==='xpClose')return close();
+      var section=e.target.closest('[data-collection-tab]');
+      if(section){showRewards(section.dataset.collectionTab);return;}
+      var btn=e.target.closest('.mat-choice,.collection-choice');
+      if(!btn||btn.disabled||btn.getAttribute('aria-pressed')==='true')return;
+      if(btn.classList.contains('mat-choice')){
+        var i=mats.indexOf(btn.dataset.mat);if(i<0||i>=playerLevel(STATS.xp))return;
+        STATS.mat=btn.dataset.mat;
+      }else if(!equipCollection(btn.dataset.collectionKind,btn.dataset.collectionId))return;
+      saveStats();refreshProgress();Sfx.play('tap');
       var scroll=overlay.querySelector('.modal').scrollTop;
-      showRewards();
+      showRewards(tab);
       root.querySelector('.modal').scrollTop=scroll;
-      root.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+      var active=root.querySelector('.mat-grid [aria-pressed="true"]');
+      if(active)active.focus({preventScroll:true});
     };
-    overlay.onkeydown=function(e){if(e.key==='Escape') close();};
-    document.getElementById('xpClose').focus({preventScroll:true});
+    overlay.onkeydown=function(e){if(e.key==='Escape'){e.preventDefault();close();}};
+    overlay.querySelector('[data-collection-tab="'+tab+'"]').focus({preventScroll:true});
   }
   function awardMatch(key,won){
     if(key && STATS.rewarded.indexOf(key)!==-1) return false;
@@ -1473,11 +1548,18 @@
     STATS.xp+=earnedXP(1,won?1:0);
     return true;
   }
-  function rewardSummary(before){
-    if(before===STATS.xp) return '';
-    var level=playerLevel(STATS.xp), up=level>playerLevel(before);
+  function rewardSummary(before,previousCollection){
+    var fresh=STATS.collected.filter(function(id){return (previousCollection||STATS.collected).indexOf(id)===-1;});
+    if(before===STATS.xp&&!fresh.length)return '';
+    var level=playerLevel(STATS.xp),up=level>playerLevel(before),scenes=mats.filter(function(id,i){return i>=playerLevel(before)&&i<level;});
+    var names=scenes.map(function(id){return T('mat.'+id);}).concat(fresh.map(function(id){return T('collection.'+id);}));
     return '<div class="xp-result"><strong>+'+(STATS.xp-before)+' XP</strong> · '+T(up?'xp.up':'xp.level',{n:level})+
-      (up && level<=mats.length?'<br>'+T('xp.unlocked',{mat:T('mat.'+mats[level-1])}):'')+'</div>';
+      (names.length?'<div class="collection-new"><b>'+T('collection.unlocked')+'</b><ul>'+names.map(function(name){return '<li>'+escapeHtml(name)+'</li>';}).join('')+'</ul></div>':'')+'</div>';
+  }
+  function resetStatsKeepRewards(){
+    syncCollection();
+    STATS=Object.assign(freshStats(),{xp:STATS.xp,mat:STATS.mat,cardBack:STATS.cardBack,title:STATS.title,collected:STATS.collected,rewarded:STATS.rewarded});
+    saveStats();
   }
   function statCount(key, actor){
     if(simulatingAction || !actor || actor.id!==MY_ID || TUTORIAL) return;
@@ -1500,12 +1582,14 @@
     {id:'adv_campaign', ok:function(){ return ADV.campDone; }},
     {id:'adv_tower5', ok:function(){ return ADV.towerRecord>=5; }},
     {id:'daily_first', ok:function(){ return DAILY.wins>=1; }},
-    {id:'daily_7', ok:function(){ return DAILY.best>=7; }}
+    {id:'daily_7', ok:function(){ return DAILY.best>=7; }},
+    {id:'weekly_champion',ok:function(){return WEEKLY.cleared===3;}}
   ];
   function checkAchievements(ctx){
     var fresh = [];
     ACHIEVEMENTS.forEach(function(a){ if(!STATS.ach[a.id] && a.ok(STATS, ctx||{})){ STATS.ach[a.id] = Date.now(); fresh.push(a.id); } });
-    if(fresh.length) saveStats();
+    var collectionChanged=syncCollection();
+    if(fresh.length||collectionChanged) saveStats();
     return fresh;
   }
   /* se llama una vez al terminar cada partida (no cuenta el tutorial); devuelve los logros nuevos */
@@ -1548,7 +1632,7 @@
     document.getElementById('statsBackup').addEventListener('click',showBackupPanel);
     document.getElementById('statsReset').addEventListener('click', function(){
       if(!window.confirm(T('stats.resetConfirm'))) return;
-      STATS = Object.assign(freshStats(),{xp:STATS.xp,mat:STATS.mat,rewarded:STATS.rewarded}); saveStats(); showStats();
+      resetStatsKeepRewards(); showStats();
     });
     document.getElementById('statsOverlay').addEventListener('click', function(e){ if(e.target.id==='statsOverlay') root.innerHTML = ''; });
   }
@@ -1931,6 +2015,7 @@
   }
   function eventEndBlock(won){
     var week=advRun.def.week,n=advRun.d.level,result=won?eventRecordWin(week,n):'lost', progress=eventProgress(week);
+    if(result==='saved'&&n===3)checkAchievements({});
     var key=result==='storage'?'event.storage':!won?'event.loss':result==='unchanged'?'event.replayWin':n===3?'event.complete':'event.win';
     var html='<p class="adv-msg">'+T(key)+'</p><p class="adv-prog">'+T('event.progress',{n:progress})+'</p>';
     if(!won||result==='storage')html+='<button id="eventRetry">'+T('daily.retry')+'</button>';
@@ -1999,6 +2084,20 @@
     if(typeof daily.lastWin!=='string'||(daily.lastWin!==''&&!/^\d{4}-\d{2}-\d{2}$/.test(daily.lastWin)))fail();
     if(b.weekly!==undefined&&!validEventProgress(b.weekly))fail();
     var weekly=b.weekly===undefined?WEEKLY:{week:b.weekly.week,cleared:b.weekly.cleared};
+    var hasCollection=stats.collected!==undefined||stats.cardBack!==undefined||stats.title!==undefined;
+    if(hasCollection){
+      if(!Array.isArray(stats.collected)||stats.collected.length>COLLECTION.length||new Set(stats.collected).size!==stats.collected.length||
+        stats.collected.some(function(id){return !COLLECTION.some(function(item){return item.id===id;});})||
+        !COLLECTION.some(function(item){return item.kind==='back'&&item.id===stats.cardBack;})||
+        !COLLECTION.some(function(item){return item.kind==='title'&&item.id===stats.title;}))fail();
+      clean.collected=stats.collected.slice();clean.cardBack=stats.cardBack;clean.title=stats.title;
+      normalizeCollection(clean,weekly);
+      if(clean.cardBack!==stats.cardBack||clean.title!==stats.title)fail();
+    }else{
+      // Las copias anteriores a la colección no borran cosméticos ya conseguidos.
+      clean.collected=STATS.collected.slice();clean.cardBack=STATS.cardBack;clean.title=STATS.title;
+      normalizeCollection(clean,weekly);
+    }
     return {stats:clean,weekly:weekly,adventure:{camp:{level:number(camp.level,1,CAMP.length),perks:perks(camp.perks)},
       tower:{level:number(tower.level,1,1000000000),lives:number(tower.lives,1,3),perks:perks(tower.perks)},
       campDone:bool(adv.campDone),bosses:number(adv.bosses,0,1000000000),
@@ -3049,7 +3148,7 @@
     var root = document.getElementById('overlayRoot');
     var iWon = winner.id===MY_ID;
     Sfx.play(iWon ? 'win' : 'lose');
-    var previousXP=STATS.xp;
+    var previousXP=STATS.xp,previousCollection=(STATS.collected||[]).slice();
     var fresh = recordGame(winner);   /* estadísticas y logros de esta partida */
     var advBlock = (state.adv && advRun) ? (advRun.mode==='event' ? eventEndBlock(iWon) : advRun.mode==='daily' ? dailyEndBlock(iWon) : advEndBlock(iWon)) : null;   /* aventura: progreso, mejoras y vidas */
     if(GAME_MODE==='local' && state.gameId) clearCurrentLocalSave();
@@ -3071,7 +3170,7 @@
     root.innerHTML = '<div class="overlay"><div class="confetti-rain" aria-hidden="true">'+rain+'</div><div class="modal win-modal'+(iWon?' won':'')+'">'+
       '<div class="win-body" aria-hidden="true">'+body+'</div>'+
       '<h2>'+(iWon ? T('win.me') : escapeHtml(T('win.other',{n:winner.name}))) +'</h2>'+
-      '<p>'+msg+'</p>'+(replay?localRecapHTML(me()):'')+rewardSummary(previousXP)+achHTML+
+      '<p>'+msg+'</p>'+(replay?localRecapHTML(me()):'')+rewardSummary(previousXP,previousCollection)+achHTML+
       (advBlock ? advBlock.html :
       GAME_MODE==='online'
         ? (isOnlineHost ? '<button id="rematch">'+T('win.rematch')+'</button>' : '<p class="rematch-wait">'+T('win.waitRematch')+'</p>')+

@@ -5,13 +5,20 @@ let data=new Map(), failKey=null;
 const storage={getItem:k=>data.has(k)?data.get(k):null,setItem:(k,v)=>{if(k===failKey){failKey=null;throw Error('quota')}data.set(k,v)},removeItem:k=>data.delete(k)};
 const ctx={document:{activeElement:null},localStorage:storage,PERKS:['seed','hand','first_immune','first_protect','second_wind','first_heal'],CAMP:Array(10).fill({}),ACHIEVEMENTS:[{id:'first_win'}],tutDone:()=>storage.getItem('anticuerpos_tut')==='1',COLORS:['heart','brain','lung','kidney']};
 vm.runInNewContext(part('var STAT_DEFAULT','  function statCount(')+part('  function dayKey','  function hashStr')+part('  var EVENT_KEY','  // Los perfiles')+part('  function makeProgressBackup','  function showBackupPanel')+part('  function simulationState','  function simulate(')+part('  function renderMarkup','  function renderTopbar'),ctx);
-ctx.STATS.xp=200;ctx.STATS.mat='lagoon';ctx.STATS.rewarded=['PRIVATE-ROOM:100'];ctx.STATS.ach.first_win=Date.now();
+ctx.STATS.xp=200;ctx.STATS.mat='lagoon';ctx.STATS.rewarded=['PRIVATE-ROOM:100'];ctx.STATS.ach.first_win=Date.now();ctx.normalizeCollection(ctx.STATS,null);ctx.STATS.cardBack='micro';
 ctx.ADV={camp:{level:4,perks:['hand']},tower:{level:5,lives:2,perks:['seed']},campDone:false,bosses:1,towerRecord:4,campBest:3};
 ctx.WEEKLY={week:'2026-12-21',cleared:2};
 ctx.DAILY={lastWin:'2026-12-21',streak:1,best:1,wins:1};
 const backup=JSON.stringify(ctx.makeProgressBackup());
 assert.ok(!backup.includes('PRIVATE-ROOM'));
 assert.equal(ctx.parseProgressBackup(backup).stats.xp,200);
+assert.equal(ctx.parseProgressBackup(backup).stats.cardBack,'micro');
+assert.ok(ctx.parseProgressBackup(backup).stats.collected.includes('trophy_first'));
+const oldCollection=JSON.parse(backup);delete oldCollection.stats.cardBack;delete oldCollection.stats.title;delete oldCollection.stats.collected;
+assert.equal(ctx.parseProgressBackup(JSON.stringify(oldCollection)).stats.cardBack,'micro');
+for(const change of [s=>s.cardBack='invalid',s=>s.cardBack='winner',s=>s.collected.push('invalid'),s=>s.collected.push(s.collected[0]),s=>s.title='micro']){
+  const invalid=JSON.parse(backup);change(invalid.stats);assert.throws(()=>ctx.parseProgressBackup(JSON.stringify(invalid)));
+}
 assert.equal(ctx.parseProgressBackup(backup).weekly.cleared,2);
 const legacy=JSON.parse(backup);delete legacy.weekly;
 assert.equal(ctx.parseProgressBackup(JSON.stringify(legacy)).weekly.cleared,2);
@@ -19,7 +26,7 @@ const invalid=JSON.parse(backup);invalid.weekly.week='2026-12-22';assert.throws(
 ctx.WEEKLY={week:'',cleared:0};
 ctx.STATS.xp=400;ctx.ADV.camp.level=6;
 ctx.restoreProgressBackup(backup);
-assert.equal(ctx.STATS.xp,200);assert.equal(ctx.ADV.camp.level,4);assert.equal(ctx.WEEKLY.cleared,2);
+assert.equal(ctx.STATS.xp,200);assert.equal(ctx.ADV.camp.level,4);assert.equal(ctx.WEEKLY.cleared,2);assert.equal(ctx.STATS.cardBack,'micro');
 assert.equal(ctx.STATS.rewarded[0],'PRIVATE-ROOM:100');
 const previous=storage.getItem('anticuerpos_previous_backup');assert.equal(JSON.parse(previous).stats.xp,400);
 ctx.restoreProgressBackup(previous);assert.equal(ctx.STATS.xp,400);
