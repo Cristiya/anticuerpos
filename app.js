@@ -561,6 +561,20 @@
     if(!action||action.type!=='discard')return null;
     var options=recoverableCards(actor),give=null,giveValue=Infinity,take=null,takeValue=-Infinity;
     if(!options.length)return null;
+    if(doctorPersonalityEnabled()){
+      var best=null,bestGain=-Infinity;
+      actor.hand.filter(function(c){return action.cardIds.indexOf(c.id)!==-1;}).forEach(function(out){
+        options.forEach(function(incoming){
+          var v=recoveryValue(actor,incoming),lost=recoveryValue(actor,out);
+          if(v<3.5||v-lost<2)return;
+          var style=doctorKeepScore(actor,incoming,[])-futureCardValue(actor,incoming);
+          var lostStyle=doctorKeepScore(actor,out,[])-futureCardValue(actor,out);
+          var gain=v-lost+.65*(style-lostStyle);
+          if(gain>bestGain){bestGain=gain;best={takeId:incoming.id,giveId:out.id};}
+        });
+      });
+      return best;
+    }
     actor.hand.forEach(function(c){
       if(action.cardIds.indexOf(c.id)===-1)return;
       var v=recoveryValue(actor,c);
@@ -572,6 +586,138 @@
     });
     // Retener una carta potencialmente útil no justifica gastar el único intercambio.
     return give&&take&&takeValue>=3.5&&takeValue-giveValue>=2?{takeId:take.id,giveId:give.id}:null;
+  }
+
+  /* Personalidad local v1. El motor y el reparto se mantienen intactos.
+     Se añade una preferencia situacional únicamente entre jugadas razonables.
+     El historial consultado es público; nunca se lee la mano de otro jugador. */
+  function doctorPersonalityEnabled(){
+    return GAME_MODE==='local'&&!TUTORIAL&&state&&!state.adv&&state.doctorRules===1;
+  }
+  function recentAttack(bot,target,color){
+    return state.log.slice(0,12).some(function(m){
+      return m&&m.p&&m.p.oi===bot.id&&(!target||m.p.ai===target.id)&&(!color||m.p.c===color)&&
+        ['infect','destroy','unvaccinate','weaken'].indexOf(m.k)!==-1;
+    });
+  }
+  function ownMatchingCard(bot,type,color,exceptId){
+    return bot.hand.some(function(c){return c.id!==exceptId&&c.type===type&&(c.color===color||c.color==='wild');});
+  }
+  function doctorStyleScore(bot,act){
+    var id=profileId(bot),c=act.card,t=act.target,slot=t.slot||t.color;
+    var target=state.players.find(function(p){return p.id===t.playerId;});
+    var own=bot.board[slot],other=target&&target.board[slot];
+    var progress=c.type==='organ'||c.kind==='regen'||(c.type==='medicine'&&own&&own.status==='infected');
+    var threat=target&&target!==bot&&readyCount(target)>=3;
+    if(id===0){
+      if(c.type==='virus'&&other){
+        return 2+(other.status==='infected'?1.3:other.status==='healthy'?.6:0)+(threat?1:0)+(recentAttack(bot,target)?1.2:0);
+      }
+      if(c.kind==='epidemia')return epidemiaHits(slot).filter(function(h){return h.p!==bot&&h.s.status==='healthy';}).length>1?2:0;
+      return progress&&readyCount(bot)<2?1.1:0;
+    }
+    if(id===1){
+      if(c.type==='medicine'&&own)return (own.status==='infected'?3.4:own.status==='vaccinated'?2.9:2.1)+(recentAttack(bot,null,slot)?.8:0);
+      if(c.kind==='campana')return Math.min(3.2,COLORS.filter(function(k){return bot.board[k]&&bot.board[k].status==='healthy';}).length*1.35);
+      if(c.kind==='barrera'&&own)return 1.6+(recentAttack(bot,null,slot)?1.2:0);
+      return progress?1:0;
+    }
+    if(id===2){
+      if(progress)return 3.1+(ownMatchingCard(bot,'medicine',slot,c.id)&&c.type!=='medicine'?.55:0);
+      if(c.kind==='amputacion'&&ownMatchingCard(bot,'organ',slot,c.id))return 2.4;
+      return 0;
+    }
+    if(c.kind==='anestesia'&&target)return 2.1+(threat?1.2:0);
+    if(c.kind==='epidemia'){
+      var hits=epidemiaHits(slot),safe=!hits.some(function(h){return h.p===bot&&h.s.status==='healthy';});
+      return safe?Math.min(3.4,1+1.1*hits.filter(function(h){return h.p!==bot&&h.s.status==='healthy';}).length):0;
+    }
+    if(c.kind==='inmuno'&&other&&ownMatchingCard(bot,'virus',slot,c.id))return 3.2;
+    if(c.kind==='amputacion'&&ownMatchingCard(bot,'organ',slot,c.id))return 3;
+    if(c.kind==='adrenalina')return legalActions(bot).some(function(a){return a.card.id!==c.id;})?2.3:0;
+    if(c.kind==='regen')return 2.4;
+    return 0;
+  }
+  /* No cambiar una defensa real frente a un rival en 3/4 por una jugada
+     que no detenga a ese rival (infectar un vacunado no reduce su cuenta). */
+  function doctorStops(bot,act){
+    var c=act.card,t=act.target;
+    if(c.kind==='epidemia')return epidemiaHits(t.color).filter(function(h){return h.p!==bot&&h.s.status==='healthy'&&readyCount(h.p)===3;}).map(function(h){return h.p.id;});
+    var target=state.players.find(function(p){return p.id===t.playerId;});
+    if(!target||target===bot||readyCount(target)!==3)return [];
+    if(c.kind==='anestesia'||(c.type==='virus'&&target.board[t.slot]&&target.board[t.slot].status==='healthy'))return [target.id];
+    return [];
+  }
+  /* Los especialistas conservan cartas distintas al descartar, manteniendo
+     exactamente el número de cartas que decidió la IA del nivel. */
+  function doctorKeepScore(bot,card,acts){
+    var id=profileId(bot),score=futureCardValue(bot,card),own=bot.board[card.color];
+    acts.filter(function(a){return a.card.id===card.id;}).forEach(function(a){score=Math.max(score,Math.min(100,tacticalScore(bot,a)));});
+    if(id===0&&card.type==='virus'){
+      if(card.color==='wild'||opponentsOf(bot).some(function(p){var o=p.board[card.color];return !o||o.status!=='immune';}))score+=1.35;
+    }else if(id===1){
+      if(card.type==='medicine'&&(!own||own.status!=='immune'))score+=own?1.55:.85;
+      if(card.kind==='campana'||card.kind==='barrera')score+=.8;
+    }else if(id===2){
+      if(card.type==='organ'&&(card.color==='wild'||!own))score+=1.65;
+      if(card.kind==='regen'&&getTreatmentOptions(bot,card).length)score+=1.3;
+      if(card.type==='medicine'&&own&&own.status==='infected')score+=1.2;
+    }else if(id===3&&card.type==='treatment'){
+      score+=.7;
+      if(card.kind==='inmuno'&&bot.hand.some(function(c){return c.type==='virus';}))score+=.65;
+      if(card.kind==='amputacion'&&bot.hand.some(function(c){return c.type==='organ';}))score+=.65;
+    }
+    return score;
+  }
+  function doctorDiscard(bot,base){
+    if(levelOf(bot)==='easy'||!base.cardIds.length||base.cardIds.length>=bot.hand.length)return base;
+    var acts=legalActions(bot);
+    var ranked=bot.hand.map(function(c,i){return {id:c.id,value:doctorKeepScore(bot,c,acts),prior:base.cardIds.indexOf(c.id)!==-1?0:1,order:i};});
+    ranked.sort(function(a,b){return a.value-b.value||a.prior-b.prior||a.order-b.order;});
+    return {type:'discard',cardIds:ranked.slice(0,base.cardIds.length).map(function(c){return c.id;})};
+  }
+
+  function doctorProgress(bot,act){
+    var c=act.card,slot=act.target.slot||act.target.color;
+    return c.type==='organ'||c.kind==='regen'||(c.type==='medicine'&&bot.board[slot]&&bot.board[slot].status==='infected');
+  }
+  function localDoctorChoice(bot){
+    var base=decideBotAction(bot);
+    if(!doctorPersonalityEnabled()||!base)return base;
+    if(base.type==='discard')return doctorDiscard(bot,base);
+    if(base.type!=='play')return base;
+    var level=levelOf(bot),hard=level==='hard',easy=level==='easy',acts=legalActions(bot);
+    if(acts.length<2||tacticalScore(bot,base)>=100)return base;
+    // No corregir las decisiones aleatorias de Fácil para convertirlas en victorias seguras.
+    if(!easy){
+      var victory=acts.find(function(a){return tacticalScore(bot,a)>=100;});
+      if(victory)return victory;
+    }
+    var baseStyle=doctorStyleScore(bot,base),stops=doctorStops(bot,base);
+    var shouldGrow=doctorProgress(bot,base)&&(readyCount(bot)<2||state.turnCount>=state.players.length*12);
+    var candidates=acts.filter(function(a){
+      if(tacticalScore(bot,a)>=100||doctorStyleScore(bot,a)<=baseStyle+.01)return false;
+      var protects=doctorStops(bot,a);
+      if(shouldGrow&&!doctorProgress(bot,a)&&!protects.length)return false;
+      return stops.every(function(id){return protects.indexOf(id)!==-1;});
+    });
+    if(!candidates.length)return base;
+    var old=riskCtx,boardBase=0;
+    try{
+      if(hard){riskCtx=riskMap(bot);boardBase=evalFor(bot);}
+      function quality(a){return hard?balancedActionScore(bot,a,boardBase):tacticalScore(bot,a)+.35*preference(bot,a);}
+      var floor=quality(base),weight=hard?1:easy?.45:1.15,margin=hard?1.4:easy?1.2:1.9;
+      if(!Number.isFinite(floor)||floor<-1000)return base;
+      var best=base,bestScore=floor+weight*baseStyle;
+      candidates.forEach(function(a){
+        var q=quality(a);
+        if(tacticalScore(bot,a)<=0&&!hard)return;
+        if(q<floor-margin)return;
+        var score=q+weight*doctorStyleScore(bot,a);
+        if(score>bestScore+.01){best=a;bestScore=score;}
+      });
+      return best;
+    }finally{riskCtx=old;}
   }
 
   /* Repetir una partida normal conserva la mesa, no las cartas ni el progreso. */
@@ -610,7 +756,7 @@
       cpu.persona=id; cpu.avatar=id+1; players.push(cpu);
     }
     var opening=replay&&replay.openingTurn!==null?replay.openingTurn:Math.floor(Math.random()*players.length);
-    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, recoveryRules:1, recoveryUsed:[], players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
+    state = { gameId:newLocalGameId(), powerRules:POWER_RULES_V2, recoveryRules:1, recoveryUsed:[], doctorRules:1, players: players, deck: buildDeck(), discard: [], turn:opening, openingTurn:opening, turnCount:0, log: [], over: false, winnerId:null, difficulty:replay?replay.difficulty:difficulty };
     players.forEach(function(p){ drawToHand(p); });
     addLog('start');
     showScreen('game');
@@ -662,7 +808,7 @@
   }
   function runBotTurn(bot){
     if(TUTORIAL){ tutorialBotTurn(bot); return; }
-    var action = decideBotAction(bot), recovery=planBotRecovery(bot,action);
+    var action = localDoctorChoice(bot), recovery=planBotRecovery(bot,action);
     if(recovery&&applyRecovery(bot,recovery.takeId,recovery.giveId)){ /* el intercambio reemplaza la jugada */ }
     else if(action.type==='play'){
       if(action.card.type==='treatment') playTreatment(bot, action.card, action.target||{});
@@ -1932,6 +2078,7 @@
 
   /* ================= Aviso de turno, destello de borde y marca de lo que acaba de tocar un rival ================= */
   function showBanner(html, kind){
+    if(document.getElementById('doctorProfileOverlay'))return;
     var b = document.getElementById('turnBanner'); if(!b) return;
     b.className = 'turn-banner '+(kind||''); b.innerHTML = html; b.hidden = false;
     clearTimeout(b._h);
@@ -2344,7 +2491,7 @@
         var targetable = targets.some(function(t){ return t.playerId===p.id && t.slot===c; });
         return slotHTML(p, c, {targetable:targetable,decisive:targetable&&selected?raceTargetKind(state,me(),selected,{playerId:p.id,slot:c}):''});
       }).join('');
-      var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'" aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+T('ai.style.'+profileId(p))+' ›</button>' : '';
+      var personality=p.isBot && !TUTORIAL ? '<button class="rival-style ai-'+profileId(p)+'" data-rival="'+state.players.indexOf(p)+'"'+(state.doctorRules===1&&GAME_MODE==='local'&&!state.adv?' aria-haspopup="dialog"':'')+' aria-label="'+escapeHtml(p.name+' · '+T('ai.style.'+profileId(p)))+'">'+T('ai.style.'+profileId(p))+' ›</button>' : '';
       var progress='';
       if(raceEnabled()){
         var n=readyCount(p),close=!state.over&&n===COLORS.length-1;
@@ -2889,6 +3036,7 @@
     if(b.mode==='local' && m.adv)fail();
     if(m.openingTurn!==undefined&&(b.mode!=='local'||!integer(m.openingTurn,0,m.players.length-1)))fail();
     if(m.powerRules!==undefined && (m.powerRules!==POWER_RULES_V2 || b.mode!=='local'))fail();
+    if(m.doctorRules!==undefined&&(b.mode!=='local'||m.doctorRules!==1))fail();
     if(m.recoveryRules!==undefined||m.recoveryUsed!==undefined){
       if(b.mode!=='local'||m.recoveryRules!==1||!Array.isArray(m.recoveryUsed)||
         m.recoveryUsed.length>m.players.length||new Set(m.recoveryUsed).size!==m.recoveryUsed.length||
@@ -3076,9 +3224,34 @@
   }
   refreshDoctor();
   document.getElementById('pickDoctor').addEventListener('click',doctorPicker);
+  function recentDoctorMoves(match,doctorId){
+    return match.log.filter(function(m){
+      return m&&m.p&&m.p.ai===doctorId&&(['organ','vaccinate','barrier','weaken','regen','unvaccinate','immunize','heal','infect','destroy','anesthesia','epidemic','amputate','adrenaline','campaign','discard','pass'].indexOf(m.k)!==-1||String(m.k).indexOf('recover.')===0);
+    }).slice(0,3);
+  }
+  function showDoctorProfile(p){
+    var id=profileId(p),root=document.getElementById('overlayRoot');
+    var mood=readyCount(p)>=3?'near':COLORS.some(function(c){return p.board[c]&&p.board[c].status==='infected';})?'hurt':'say';
+    var recent=recentDoctorMoves(state,p.id);
+    var notice=document.getElementById('toastEl');if(notice){clearTimeout(notice._h);notice.remove();}
+    var banner=document.getElementById('turnBanner');
+    if(banner){clearTimeout(banner._h);banner.hidden=true;if(banner.getAnimations)banner.getAnimations().forEach(function(a){a.cancel();});}
+    root.innerHTML='<div class="overlay" id="doctorProfileOverlay"><div class="modal doctor-profile"><div class="doctor-profile-head ai-'+id+'">'+
+      avatarHTML(p.avatar!==undefined?p.avatar:id+1,moodOf(p))+'<div><h3>'+escapeHtml(p.name)+'</h3><span>'+T('ai.style.'+id)+'</span></div></div>'+
+      '<p class="doctor-quote">'+T('ai.'+mood+'.'+id)+'</p>'+
+      '<p class="doctor-description">'+T('ai.behavior.'+id)+'</p>'+
+      '<section class="doctor-counter"><h4>'+T('ai.counterTitle')+'</h4><p>'+T('ai.counter.'+id)+'</p></section>'+
+      '<h4>'+T('ai.recent')+'</h4>'+
+      (recent.length?'<ul class="doctor-recent">'+recent.map(function(m){return '<li>'+escapeHtml(logText(m))+'</li>';}).join('')+'</ul>':'<p class="doctor-no-moves">'+T('ai.noMoves')+'</p>')+
+      '<button id="closeDoctorProfile">'+T('help.close')+'</button></div></div>';
+    function close(){root.innerHTML='';}
+    document.getElementById('closeDoctorProfile').addEventListener('click',close);
+    document.getElementById('doctorProfileOverlay').addEventListener('click',function(e){if(e.target.id==='doctorProfileOverlay')close();});
+  }
   document.getElementById('opponents').addEventListener('click',function(e){
     var btn=e.target.closest('[data-rival]'); if(!btn || !state) return;
     var p=state.players[Number(btn.dataset.rival)]; if(!p || !p.isBot) return;
+    if(doctorPersonalityEnabled()){showDoctorProfile(p);return;}
     var id=profileId(p), mood=readyCount(p)>=3?'near':COLORS.some(function(c){return p.board[c] && p.board[c].status==='infected';})?'hurt':'say';
     toast(p.name+' · '+T('ai.style.'+id)+' — '+T('ai.'+mood+'.'+id)+' '+T('ai.desc.'+id),4600);
   });
@@ -4024,7 +4197,7 @@
         var items=focusables(modal), target=modalTabTarget(items,document.activeElement,e.shiftKey);
         if(target || !items.length){e.preventDefault();(target||modal).focus();}
       }else if(e.key==='Escape'){
-        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#backupClose,#recoveryClose');
+        var close=modal.querySelector('#helpClose,#statsClose,#a11yClose,#xpClose,#closeDoctors,#advClose,#advInfoClose,#rankClose,#dailyClose,#backupClose,#recoveryClose,#closeDoctorProfile');
         if(close){e.preventDefault();close.click();}
       }
     });

@@ -51,6 +51,13 @@ window.__replayTest={
   },
   freeze:()=>{clearTimeout(botTimer);botTimer=null;},
   returnHuman:()=>{clearTimeout(botTimer);botTimer=null;state.turn=0;render();},
+  publicDoctorHistory:()=>{
+    const p=state.players[1],human=state.players[0];
+    state.log=[{k:'power',p:{ai:p.id,a:p.name,pw:0}},{k:'infect',p:{ai:p.id,a:p.name,oi:human.id,o:human.name,c:'heart'}},
+      {k:'organ',p:{ai:human.id,a:human.name,c:'brain'}},{k:'recover.organ',p:{ai:p.id,a:p.name,c:'kidney'}},
+      {k:'discard',p:{ai:p.id,a:p.name,n:2}},{k:'heal',p:{ai:p.id,a:p.name,c:'lung'}}];
+    render();return p.name;
+  },
   botFinish:()=>runBotTurn(currentPlayer())
 };
 `;
@@ -176,7 +183,24 @@ const server=http.createServer((req,res)=>{
       assert.ok(restored.match.recoveryUsed.includes('human'));
       assert.ok(restored.match.players[0].hand.some(c=>c.id===ids.wanted));
       assert.equal(await page.locator('#btnRecovery').isHidden(),true);
+      assert.equal(restored.match.doctorRules,1);
+      const doctorName=await page.evaluate(()=>window.__replayTest.publicDoctorHistory());
+      const profilePre=await page.evaluate(()=>window.__replayTest.snapshot());
+      await page.locator('[data-rival="1"]').click();
+      const profile=page.locator('.doctor-profile');
+      await profile.waitFor();
+      assert.equal(await profile.locator('h3').textContent(),doctorName);
+      assert.match(await profile.locator('.doctor-counter h4').textContent(),lang==='es'?/Cómo enfrentarte/:/How to face/);
+      assert.equal(await profile.locator('.doctor-recent li').count(),3);
+      assert.match(await profile.locator('.doctor-recent li').first().textContent(),lang==='es'?/infecta/:/infects/);
+      assert.equal(await page.locator('#turnBanner').isHidden(),true);
+      if(process.env.DOCTOR_SCREENSHOT)await page.screenshot({path:process.env.DOCTOR_SCREENSHOT+'-'+width+'.png'});
+      await page.keyboard.press('Escape');
+      await profile.waitFor({state:'detached'});
+      const profileAfter=await page.evaluate(()=>window.__replayTest.snapshot());
+      assert.deepEqual(profileAfter.match,profilePre.match,'consultar ficha no cambia cartas ni turno');
       assert.deepEqual(errors,[]);
+      console.log('Ficha doctor navegador OK: '+width+'×'+height+' '+lang+' (historial público, consejos, cerrar)');
       console.log('Recuperación navegador OK: '+width+'×'+height+' '+lang+' (elegir, cancelar, confirmar, guardar, límite)');
       console.log('Tensión navegador OK: '+width+'×'+height+' '+lang+' (4 rivales, jugada decisiva, freno, descarte)');
       console.log('Revancha navegador OK: '+width+'×'+height+' '+lang+' (victoria, derrota, revancha, menú)');

@@ -198,6 +198,17 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 .modal .mat-choice{border-radius:12px}
 .modal .rank-tab{min-height:44px;border-radius:10px}
 .modal .rank-tab.on{background:var(--ac-navy);color:white;border-color:var(--ac-navy);box-shadow:inset 0 -3px var(--ac-mint)}
+.doctor-profile .doctor-profile-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.doctor-profile .doctor-profile-head .avatar{width:50px;height:50px;flex:0 0 50px}
+.doctor-profile .doctor-profile-head h3{margin:0 0 3px;font-size:1.35rem}
+.doctor-profile .doctor-profile-head span{font-size:.8rem;font-weight:800;color:color-mix(in srgb,var(--trait) 65%,var(--ink))}
+.doctor-profile .doctor-quote{font-size:.85rem;font-style:italic;color:var(--ink-dim);margin:0 0 7px}
+.doctor-profile .doctor-description,.doctor-profile .doctor-counter p,.doctor-profile .doctor-no-moves{font-size:.86rem;line-height:1.4;margin:0 0 12px;color:var(--ink)}
+.doctor-profile .doctor-counter{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.doctor-profile h4{margin:0 0 7px;letter-spacing:0;font-size:.81rem;color:var(--ink)}
+.doctor-profile .doctor-counter p{margin:0}
+.doctor-profile .doctor-recent{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:5px}
+.doctor-profile .doctor-recent li{border:1px solid var(--line);background:var(--surface-2);border-radius:9px;padding:8px;font-size:.8rem;line-height:1.35}
 .modal .xp-result{border:1px solid var(--line);border-radius:12px}
 .win-modal{border-top-color:#c99545}
 .win-modal.won{border-top-color:var(--accent)}
