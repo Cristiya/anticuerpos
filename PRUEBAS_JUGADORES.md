@@ -5,7 +5,7 @@ Objetivo: comprobar si alguien que no conoce el juego entiende el primer turno y
 ## Convocatoria y sesiones
 
 - Primera ronda: 5–8 personas que no hayan jugado a Anticuerpos; mezcla de jugadores casuales y habituales. Idealmente Android de gama baja y media, con diferentes tamaños de pantalla.
-- Entregar la próxima compilación de pruebas internas, no producción. No pedir cuentas personales, grabación de pantalla ni audio salvo consentimiento voluntario.
+- Entregar el APK local de **Anticuerpos Pruebas**, generado con `android-app/build.ps1 -Pruebas` (Capacitor, paquete separado `com.cristiya.anticuerpos.pruebas`) o con `android-app/pruebas-locales/build.py --sdk RUTA` (WebView independiente, paquete `com.cristiya.anticuerpos.pruebas.local`). Ambos aíslan Firebase de producción y la instalación normal. El segundo solo permite validar la jugabilidad, no la integración Capacitor ni el multijugador. Ninguno es un AAB ni se debe publicar en Play. No pedir cuentas personales, grabación de pantalla ni audio salvo consentimiento voluntario.
 - Dar solo esta instrucción: «Instala Anticuerpos y juega como lo harías normalmente». No explicar menús, reglas ni el botón rápido antes de observar.
 - Observar una sesión de 10–20 minutos. Después pedir una opinión breve. Volver a consultar al día siguiente si la persona jugó por iniciativa propia, sin incentivos.
 - Las pruebas online requieren emulador o backend de pruebas previamente verificado y configurado; no desplegar en producción para hacer esta prueba.

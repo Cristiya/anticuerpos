@@ -6,7 +6,8 @@
 # Requisitos: ver android-app\README.md (Node, JDK 21 y Android SDK 36).
 param(
   [string]$JavaHome   = "",
-  [string]$AndroidSdk = "C:\Android\sdk"
+  [string]$AndroidSdk = "C:\Android\sdk",
+  [switch]$Pruebas
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -55,10 +56,11 @@ try {
   # --- 3. Gradle ---
   Set-Content -Path (Join-Path $here 'android\local.properties') -Value ("sdk.dir=" + ($AndroidSdk -replace '\\','\\' -replace ':','\:')) -Encoding ascii
   $signed = Test-Path (Join-Path $here 'android\keystore.properties')
-  if (-not $signed) { Write-Warning "No hay android\keystore.properties: el release saldra SIN FIRMAR y Google Play no lo aceptara. Mira el README." }
+  if (-not $signed -and -not $Pruebas) { Write-Warning "No hay android\keystore.properties: el release saldra SIN FIRMAR y Google Play no lo aceptara. Mira el README." }
   Push-Location (Join-Path $here 'android')
   try {
-    Invoke-Tool 'Gradle' { .\gradlew.bat --no-daemon bundleRelease assembleRelease }
+    if ($Pruebas) { Invoke-Tool 'Gradle pruebas' { .\gradlew.bat --no-daemon assembleDebug } }
+    else { Invoke-Tool 'Gradle' { .\gradlew.bat --no-daemon bundleRelease assembleRelease } }
   } finally { Pop-Location }
 
   # --- 4. recoger los artefactos ---
@@ -68,6 +70,13 @@ try {
   $out = Join-Path $here 'salida'
   New-Item -ItemType Directory -Force -Path $out | Out-Null
   $base = "Anticuerpos-$vn-versionCode$vc"
+  if ($Pruebas) {
+    $testApk = Join-Path $here 'android\app\build\outputs\apk\debug\app-debug.apk'
+    $testName = "Anticuerpos-$vn-pruebas-versionCode$vc.apk"
+    Copy-Item -LiteralPath $testApk -Destination (Join-Path $out $testName) -Force
+    Write-Host "APK de pruebas (firma de depuracion, no publicar en Play): $testName" -ForegroundColor Green
+    return
+  }
   Copy-Item -Path (Join-Path $here 'android\app\build\outputs\bundle\release\app-release.aab') -Destination "$out\$base.aab" -Force
   $apkRel = Join-Path $here 'android\app\build\outputs\apk\release'
   $apk = Get-ChildItem $apkRel -Filter '*.apk' | Select-Object -First 1

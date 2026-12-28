@@ -34,6 +34,11 @@ android {
         }
     }
     buildTypes {
+        // APK local de pruebas: paquete distinto, firma debug y sin Firebase de producción.
+        debug {
+            applicationIdSuffix ".pruebas"
+            versionNameSuffix "-pruebas"
+        }
         release {
             if (keystorePropsFile.exists()) {
                 signingConfig signingConfigs.release

@@ -40,6 +40,38 @@ powershell -ExecutionPolicy Bypass -File .\android-app\build.ps1
 Deja `Anticuerpos-<versión>-versionCode<n>.aab` y `.apk` en `android-app\salida\`. La primera vez tarda varios
 minutos (Gradle se descarga a sí mismo y sus dependencias).
 
+## APK separado para pruebas con jugadores
+
+Desde la raíz, ejecuta:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\android-app\build.ps1 -Pruebas
+```
+
+- Compila únicamente el APK de depuración firmado por el SDK; no genera un AAB ni usa la clave de subida.
+- Se instala como **Anticuerpos Pruebas** (`com.cristiya.anticuerpos.pruebas`), junto a la app normal (`com.cristiya.anticuerpos`), con almacenamiento independiente.
+- La variante debug usa su propio `firebase-config.js` sin configuración de producción. Permite probar partidas contra bots, tutorial, retos, progreso local, sonido y accesibilidad sin escribir en la base de datos real. Online y ranking conectado no están disponibles en esta variante.
+- No subir este APK a Play Console. Para una prueba interna de Google Play necesitas el AAB de release firmado con tu clave habitual y un versionCode libre.
+- Para actualizar otro APK de pruebas debe usarse la misma clave de depuración. Si cambia, primero se debe desinstalar exclusivamente **Anticuerpos Pruebas** (se perderá su progreso local).
+
+Para una primera ronda con jugadores, consulta [PRUEBAS_JUGADORES.md](../PRUEBAS_JUGADORES.md).
+
+### APK local sin Gradle (solo para validar la jugabilidad)
+
+Si la compilación con Capacitor no está disponible, utiliza el envoltorio de pruebas local:
+
+```powershell
+python .\android-app\pruebas-locales\build.py --sdk C:\Android\sdk
+```
+
+Requiere Python 3, JDK 21 en PATH y SDK 36 con build-tools 36.0.0. Genera
+`Anticuerpos-Pruebas-Locales.apk`. Es un WebView nativo mínimo con los archivos del juego
+originales, sin Gradle/Capacitor, Firebase ni permiso de Internet. Su paquete
+`com.cristiya.anticuerpos.pruebas.local` es independiente de la aplicación publicada y
+del APK debug de Capacitor. Sirve para evaluar tutorial, partidas, interfaz, efectos,
+música y guardado local; no valida integración nativa de Capacitor ni multijugador.
+Se firma con una clave local exclusiva para pruebas. No subir a Google Play.
+
 ## Firmar (necesario para Google Play)
 
 1. Crea la clave de subida **una sola vez** (guarda el `.jks` y la contraseña en un sitio seguro):
